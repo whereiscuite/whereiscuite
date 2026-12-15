@@ -325,3 +325,37 @@ h1, h3, .days, .qtext, .center-page h1 { font-family: "LXGW WenKai TC", "Noto Se
 .pill.hol { background: #D98C7E; } .pill.wk { background: #C9A27E; }
 .uplist li.holi { color: #B0574A; }
 h3 .pill { vertical-align: middle; font-size: 12px; margin-left: 6px; }
+
+/* ===================== 2.2：戳戳・旅行・存錢 ===================== */
+.pills { display: flex; gap: 6px; }
+.island-actions .btn { padding: 11px 10px; }
+.poke-btn { flex: 0 0 auto !important; }
+.islander.wiggle > svg { animation: wiggle .5s ease-in-out 3; }
+.islander.poking > svg { animation: hop .45s ease-out 2; }
+@keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+@keyframes hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10%); } }
+.scene.hug .islander.partner { transform: translateX(22%); transition: transform .6s ease; }
+.scene.hug .islander.me { transform: translateX(-22%); transition: transform .6s ease; }
+.hug-hearts { position: absolute; inset: 0; pointer-events: none; }
+.hug-hearts span { position: absolute; left: calc(40% + var(--i) * 3%); bottom: 40%; width: 22px; animation: heartUp 2.6s ease-out calc(var(--i) * .15s) both; }
+@keyframes heartUp { 0% { opacity: 0; transform: translateY(0) scale(.6); } 20% { opacity: 1; } 100% { opacity: 0; transform: translateY(-160%) scale(1.1); } }
+.away-sign { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); width: 62%; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--ink); }
+.away-sign svg { width: 60%; } .away-sign b { font-size: 15px; } .away-sign small { color: var(--muted); }
+.scene.has-mail .mailbox { animation: mailGlow 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes mailGlow { 0%, 100% { transform: translate(26px, 200px) scale(1); } 50% { transform: translate(26px, 200px) scale(1.12); } }
+.postcard-banner { display: block; margin: 10px 16px 0; width: calc(100% - 32px); border: 1px dashed var(--terra); background: #F8ECE7; color: var(--terra); border-radius: 16px; padding: 12px; font-size: 15px; animation: pulseIn 1.6s ease-in-out infinite; }
+@keyframes pulseIn { 0%, 100% { opacity: 1; } 50% { opacity: .75; } }
+.energy-bar { height: 12px; border-radius: 999px; background: #F1E9DD; overflow: hidden; margin: 6px 0 12px; }
+.energy-bar i { display: block; height: 100%; background: var(--matcha); border-radius: 999px; }
+.postcard { background: #FFFDF9; border-radius: 16px; box-shadow: var(--shadow); border: 1px solid var(--line); overflow: hidden; margin: 8px 0; }
+.pc-art { width: 100%; display: block; }
+.pc-body { padding: 10px 14px 12px; position: relative; } .pc-body p { margin: 4px 0; font-family: "LXGW WenKai TC", serif; line-height: 1.6; }
+.pc-body time { font-size: 12px; color: var(--muted); }
+.pc-stamp { display: inline-block; border: 1.5px dashed var(--terra); color: var(--terra); border-radius: 6px; padding: 1px 8px; font-size: 12px; }
+.souvenir { display: flex; align-items: center; gap: 10px; background: #F7F2E9; border-radius: 14px; padding: 8px 12px; margin: 8px 0; }
+.goal-main { display: flex; gap: 14px; align-items: center; }
+.goal .jar { width: 76px; flex: none; } .goal .jar svg { width: 100%; display: block; }
+.goal-num { flex: 1; display: flex; flex-direction: column; gap: 4px; } .goal-num .big { font-size: 24px; font-weight: 700; font-family: "LXGW WenKai TC", serif; }
+.split { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: #F1E9DD; } .split i { display: block; height: 100%; }
+.saves li { font-size: 14px; } .saves .neg { color: var(--muted); }
+.goal.done { opacity: .8; }

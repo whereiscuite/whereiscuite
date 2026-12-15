@@ -201,12 +201,14 @@ export async function renderLife(v, ctx) {
   const { esc } = ctx;
   v.innerHTML = `<header class="topbar"><div class="seg mseg">
       <button data-l="lists" class="${lifeTab === "lists" ? "on" : ""}">清單</button>
-      <button data-l="food" class="${lifeTab === "food" ? "on" : ""}">今晚吃什麼</button></div></header><div id="lbody" class="muted pad">整理中…</div>`;
+      <button data-l="save" class="${lifeTab === "save" ? "on" : ""}">存錢</button>
+      <button data-l="food" class="${lifeTab === "food" ? "on" : ""}">吃什麼</button></div></header><div id="lbody" class="muted pad">整理中…</div>`;
   v.querySelectorAll("[data-l]").forEach((b) => b.onclick = () => { lifeTab = b.dataset.l; renderLife(v, ctx); });
   const box = v.querySelector("#lbody"), again = () => renderLife(v, ctx);
   try {
     box.className = "";
     if (lifeTab === "lists") await drawLists(box, ctx, again);
+    else if (lifeTab === "save") await drawSavings(box, ctx, again);
     else await drawFood(box, ctx, again);
   } catch (e) { box.innerHTML = `<div class="card muted">讀取失敗：${esc(e.message)}</div>`; }
 }
@@ -309,6 +311,76 @@ function openCalDay(day, evs, ctx, again) {
       try { await api.addEvent({ day, title: f.title.value.trim(), at_time: f.t.value || null, owner: f.owner.value }); close(); toast("加進行事曆了"); again(); }
       catch (err) { toast("出了點問題：" + err.message); }
     };
+  });
+}
+
+// ---------- 共同存錢目標 ----------
+const GOAL_ICONS = ["✈️", "🏠", "💍", "🎁", "🐱", "📷", "🚗", "🎂"];
+const money = (n) => "$" + Math.round(n).toLocaleString("zh-TW");
+function jarSVG(pct) {
+  const h = Math.max(0, Math.min(1, pct)) * 70, y = 92 - h;
+  return `<svg viewBox="0 0 80 100" aria-hidden="true"><defs><clipPath id="jarc"><path d="M14 30 Q12 24 20 22 H60 Q68 24 66 30 V86 Q66 96 56 96 H24 Q14 96 14 86 Z"/></clipPath></defs>
+    <g clip-path="url(#jarc)"><rect x="0" y="0" width="80" height="100" fill="#FFFDF9"/><rect x="0" y="${y.toFixed(1)}" width="80" height="${(h + 8).toFixed(1)}" fill="#EBCB72"/>
+      ${h > 6 ? `<circle cx="30" cy="${(y + 8).toFixed(1)}" r="5" fill="#E2B653"/><circle cx="48" cy="${(y + 12).toFixed(1)}" r="5" fill="#E2B653"/>` : ""}</g>
+    <path d="M14 30 Q12 24 20 22 H60 Q68 24 66 30 V86 Q66 96 56 96 H24 Q14 96 14 86 Z" fill="none" stroke="#7A6656" stroke-width="2.2"/>
+    <rect x="22" y="12" width="36" height="10" rx="3" fill="#C9A27E" stroke="#7A6656" stroke-width="2"/></svg>`;
+}
+
+async function drawSavings(box, ctx, again) {
+  const { esc, api, pname, sheet, toast } = ctx;
+  const goals = await api.goals();
+  const run = async (fn, msg) => { try { await fn(); if (msg) toast(msg); again(); } catch (e) { toast("出了點問題：" + e.message); } };
+  const active = goals.filter((g) => !g.done_at), done = goals.filter((g) => g.done_at);
+  const card = (g) => {
+    const total = g.entries.reduce((a, e) => a + e.amount, 0), mine = g.entries.filter((e) => e.mine).reduce((a, e) => a + e.amount, 0);
+    const pct = total / g.target, reached = total >= g.target;
+    return `<div class="card goal ${g.done_at ? "done" : ""}">
+      <div class="lhead"><b>${esc(g.icon)} ${esc(g.title)}</b>${g.done_at ? `<span class="pill o-both">達成</span>` : ""}<button class="del" data-dg="${g.id}" aria-label="刪除目標">×</button></div>
+      <div class="goal-main"><div class="jar">${jarSVG(pct)}</div>
+        <div class="goal-num"><div class="big">${money(total)}</div><div class="muted small">目標 ${money(g.target)}・${Math.floor(Math.min(1, pct) * 100)}%</div>
+          <div class="split"><i class="o-me" style="width:${total > 0 ? Math.max(0, (mine / total) * 100) : 0}%"></i><i class="o-them" style="width:${total > 0 ? Math.max(0, ((total - mine) / total) * 100) : 0}%"></i></div>
+          <div class="muted small">你 ${money(mine)}・${esc(pname())} ${money(total - mine)}</div></div></div>
+      ${g.done_at ? "" : `<div class="row">${reached ? `<button class="btn primary" data-fin="${g.id}">🎉 目標達成</button>` : ""}<button class="btn ${reached ? "" : "primary"}" data-add="${g.id}">🐷 存一筆</button></div>`}
+      ${g.entries.length ? `<ul class="uplist saves">${g.entries.slice(0, 5).map((e) => `<li><span class="when">${esc(String(e.at).slice(5, 10).replace("-", "/"))}</span><span class="pill ${e.mine ? "o-me" : "o-them"}">${e.mine ? "你" : esc(pname())}</span><span class="${e.amount < 0 ? "neg" : ""}">${e.amount < 0 ? "−" : "+"}${money(Math.abs(e.amount))}</span><span class="muted small">${esc(e.note)}</span>${e.mine && !g.done_at ? `<button class="del sm" data-ds="${e.id}" aria-label="刪除這筆">×</button>` : ""}</li>`).join("")}</ul>` : `<p class="muted small">還沒有存入紀錄，第一筆就從今天開始吧。</p>`}
+    </div>`;
+  };
+  box.innerHTML = (active.length ? active.map(card).join("") : `<div class="card center"><div class="big-emoji">🐷</div><p>一起為一個目標存錢：旅行、新家、想買的東西。兩個人存的都會放進同一個存錢罐。</p></div>`)
+    + `<div class="pad"><button class="btn wide" id="newGoal">＋ 新的存錢目標</button></div>`
+    + (done.length ? `<p class="muted small pad">完成的目標</p>${done.map(card).join("")}` : "");
+  box.querySelector("#newGoal").onclick = () => sheet(`<h3>新的存錢目標</h3>
+      <div class="icon-pick">${GOAL_ICONS.map((ic, i) => `<label><input type="radio" name="ic" value="${ic}" ${i === 0 ? "checked" : ""}><span>${ic}</span></label>`).join("")}</div>
+      <input class="input" id="gt" maxlength="20" placeholder="目標名稱，例如：一起去日本">
+      <input class="input" id="ga" type="number" inputmode="numeric" min="1" placeholder="目標金額（元）" style="margin-top:8px">
+      <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>建立</button></div>`, (s, close) => {
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelector("[data-ok]").onclick = () => {
+      const t = s.querySelector("#gt").value.trim(), a = Math.round(Number(s.querySelector("#ga").value));
+      if (!t) return toast("幫目標取個名字"); if (!(a > 0)) return toast("填一個目標金額");
+      close(); run(() => api.addGoal(t, s.querySelector("input[name=ic]:checked").value, a), "存錢罐準備好了 🐷");
+    };
+  });
+  box.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => sheet(`<h3>存一筆</h3>
+      <div class="seg mseg" id="dir"><button class="on" data-v="1">存入</button><button data-v="-1">拿出來用</button></div>
+      <input class="input" id="am" type="number" inputmode="numeric" min="1" placeholder="金額（元）" style="margin-top:10px">
+      <input class="input" id="nt" maxlength="40" placeholder="備註（可空白），例如：年終獎金" style="margin-top:8px">
+      <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>記下來</button></div>`, (s, close) => {
+    let sign = 1;
+    s.querySelectorAll("#dir button").forEach((x) => x.onclick = () => { sign = Number(x.dataset.v); s.querySelectorAll("#dir button").forEach((y) => y.classList.toggle("on", y === x)); });
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelector("[data-ok]").onclick = () => {
+      const a = Math.round(Number(s.querySelector("#am").value));
+      if (!(a > 0)) return toast("填一個金額");
+      close(); run(() => api.addSaving(b.dataset.add, sign * a, s.querySelector("#nt").value.trim()), sign > 0 ? "存進去了 🐷" : "記下來了");
+    };
+  }));
+  box.querySelectorAll("[data-ds]").forEach((b) => b.onclick = () => run(() => api.deleteSaving(b.dataset.ds)));
+  box.querySelectorAll("[data-fin]").forEach((b) => b.onclick = () => run(() => api.finishGoal(b.dataset.fin), "🎉 一起達成了！"));
+  box.querySelectorAll("[data-dg]").forEach((b) => b.onclick = () => {
+    const g = goals.find((x) => x.id === b.dataset.dg);
+    sheet(`<h3>刪除「${esc(g.title)}」？</h3><p class="muted">裡面 ${g.entries.length} 筆存入紀錄也會一起刪掉（只是紀錄，不會動到真的錢）。</p>
+      <div class="row"><button class="btn ghost" data-x>留著</button><button class="btn primary" data-ok>刪除</button></div>`, (s, close) => {
+      s.querySelector("[data-x]").onclick = close; s.querySelector("[data-ok]").onclick = () => { close(); run(() => api.deleteGoal(g.id)); };
+    });
   });
 }
 
