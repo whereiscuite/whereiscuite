@@ -1,0 +1,489 @@
+import { createApi } from "./data.js";
+import { BASE_CHARACTERS, charOf } from "./characters.js";
+import { ACCESSORIES, ITEM, SLOT_TABS, THEME_TABS, WISH_CATEGORIES, MOOD_PRESETS, EXTRA_STATUSES,
+  isUnlocked, pendingUnlocks, wishUnlocks, applyMood, resonance, normalizeOutfit, normalizeUnlocks, normalizeMood,
+  PRESET_OUTFITS, PRESET, presetUnlocked, CHARACTERS } from "./assetsPack.js";
+import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
+import { taipeiDateStr } from "./questions.js";
+
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const app = $("#app");
+const RAINY_MOODS = new Set(["calm_down"]);
+const RAINY_EMOJI = new Set(["🤒"]);
+
+let api, state, tab = "island", memTab = "timeline";
+
+// ---------- 小工具 ----------
+function toast(msg, ms = 2800) {
+  document.querySelectorAll(".toast").forEach((x) => x.remove());
+  const t = document.createElement("div");
+  t.className = "toast"; t.textContent = msg;
+  document.body.append(t);
+  setTimeout(() => t.classList.add("show"), 10);
+  setTimeout(() => { t.classList.remove("show"); setTimeout(() => t.remove(), 300); }, ms);
+}
+function sheet(html, onMount) {
+  const wrap = document.createElement("div");
+  wrap.className = "sheet-wrap";
+  wrap.innerHTML = `<div class="sheet-backdrop"></div><div class="sheet" role="dialog">${html}</div>`;
+  document.body.append(wrap);
+  requestAnimationFrame(() => wrap.classList.add("open"));
+  const close = () => { wrap.classList.remove("open"); setTimeout(() => wrap.remove(), 250); };
+  wrap.querySelector(".sheet-backdrop").onclick = close;
+  onMount?.(wrap.querySelector(".sheet"), close);
+  return close;
+}
+const taipeiHour = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Taipei", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+const tpDate = (iso) => taipeiDateStr(new Date(iso));
+const daysTogether = (a) => a ? Math.round((Date.parse(taipeiDateStr()) - Date.parse(a)) / 864e5) + 1 : null;
+async function compress(file, max) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
+}
+async function act(fn, okMsg) {
+  try { await fn(); if (okMsg) toast(okMsg); await refresh(); }
+  catch (e) { toast("出了點問題：" + e.message); }
+}
+const islanderOf = (userId) => state.islanders.find((i) => i.owner_id === userId);
+const moodOf = (userId) => normalizeMood(state.statuses[userId]?.mood);
+const pname = () => state.partner?.name || "另一半";
+const tagOf = (id) => state.unlocks.find((u) => u.item_id === id)?.memory_tag || "";
+const unlockedCount = () => ACCESSORIES.filter((i) => isUnlocked(i.id, state.unlocks)).length;
+
+// ---------- 登入 / 建島 ----------
+function renderAuth() {
+  app.innerHTML = `
+  <div class="center-page">
+    <div class="hero">${avatarSVG("cat", "tabby", { prop: "prop_tea" }, null, { withScene: false, size: 110 })}${avatarSVG("rabbit", "default", { headwear: "hat_straw" }, null, { withScene: false, size: 110 })}</div>
+    <h1>雙人小島</h1>
+    <p class="muted">只屬於你們兩個人的地方</p>
+    <form id="auth" class="card form">
+      <label>Email<input name="email" type="email" required autocomplete="email"></label>
+      <label>密碼<input name="pw" type="password" required minlength="6" autocomplete="current-password"></label>
+      <button class="btn primary">登入</button>
+      <button class="btn ghost" type="button" id="signup">第一次使用？註冊</button>
+    </form>
+  </div>`;
+  const f = $("#auth");
+  f.onsubmit = async (e) => { e.preventDefault(); try { await api.signIn(f.email.value, f.pw.value); boot(); } catch (err) { toast(err.message); } };
+  $("#signup").onclick = async () => { if (!f.reportValidity()) return; try { await api.signUp(f.email.value, f.pw.value); boot(); } catch (err) { toast(err.message); } };
+}
+
+function speciesPicker(name, selected = "cat") {
+  return `<div class="species">${Object.values(BASE_CHARACTERS).map((c) => `
+    <label class="sp"><input type="radio" name="${name}" value="${c.id}" ${c.id === selected ? "checked" : ""}>
+      ${avatarSVG(c.id, "default", {}, null, { withScene: false, size: 72 })}<span>${c.name}</span></label>`).join("")}</div>`;
+}
+function renderOnboard() {
+  app.innerHTML = `
+  <div class="center-page">
+    <h1>來蓋一座小島</h1>
+    <div class="seg"><button class="on" data-m="create">我先建島</button><button data-m="join">我有邀請碼</button></div>
+    <form id="ob" class="card form">
+      <label>你的暱稱<input name="nick" required maxlength="12"></label>
+      <div class="field-label">選一位代表你的角色</div>
+      ${speciesPicker("species")}
+      <label>角色的名字<input name="islander" required maxlength="8" placeholder="例如：糰糰"></label>
+      <label class="only-create">在一起的日子<input name="anniv" type="date"></label>
+      <label class="only-join hidden">對方給你的邀請碼<input name="code" maxlength="6" placeholder="6 碼" autocapitalize="characters"></label>
+      <button class="btn primary">完成</button>
+    </form>
+  </div>`;
+  let mode = "create";
+  app.querySelectorAll(".seg button").forEach((b) => b.onclick = () => {
+    mode = b.dataset.m;
+    app.querySelectorAll(".seg button").forEach((x) => x.classList.toggle("on", x === b));
+    app.querySelectorAll(".only-create").forEach((x) => x.classList.toggle("hidden", mode !== "create"));
+    app.querySelectorAll(".only-join").forEach((x) => x.classList.toggle("hidden", mode !== "join"));
+  });
+  const f = $("#ob");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const p = { name: f.nick.value.trim(), species: f.species.value, islander: f.islander.value.trim() };
+    try {
+      if (mode === "create") { const r = await api.createCouple({ ...p, anniversary: f.anniv.value }); toast("小島蓋好了！邀請碼 " + r.invite_code); }
+      else { await api.joinCouple({ ...p, code: f.code.value }); toast("歡迎登島！"); }
+      boot();
+    } catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- 主畫面 ----------
+function shell() {
+  app.innerHTML = `
+    <main id="view"></main>
+    <nav class="tabs">
+      ${[["island", "🏝️", "小島"], ["question", "💭", "今日一問"], ["memories", "📮", "回憶"], ["us", "🫶", "我們"]]
+        .map(([k, i, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}"><span>${i}</span>${l}</button>`).join("")}
+    </nav>
+    ${api.mode === "demo" ? `<button class="demo-chip" id="demoSwitch">示範模式・現在是「${esc(state.me.name)}」⇄</button>` : ""}`;
+  app.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => { tab = b.dataset.tab; render(); });
+  $("#demoSwitch")?.addEventListener("click", () => { api.switchUser(); refresh(); toast("已切換身分"); });
+}
+
+function renderIsland(v) {
+  const mineI = islanderOf(state.me.id), theirI = state.partner && islanderOf(state.partner.id);
+  const myS = state.statuses[state.me.id], theirS = state.partner && state.statuses[state.partner.id];
+  const rain = [myS, theirS].some((s) => s && (RAINY_MOODS.has(s.mood) || RAINY_EMOJI.has(s.emoji)));
+  const night = taipeiHour() >= 18 || taipeiHour() < 6;
+  const days = daysTogether(state.couple.anniversary);
+  const bubble = (s, who) => s ? `<div class="bubble">${esc(s.emoji)} ${esc(s.text)}</div>` : `<div class="bubble empty">${who === "me" ? "設定狀態" : "…"}</div>`;
+  const reso = theirI ? resonance(mineI.outfit, theirI.outfit) : null;
+  const giftedToday = mineI.gifted_on === taipeiDateStr();
+  v.innerHTML = `
+  <header class="topbar">
+    <div class="days">${days ? `在一起第 <b>${days}</b> 天` : `<span class="muted">到「我們」設定紀念日</span>`}</div>
+    <button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button>
+  </header>
+  <section class="scene ${rain ? "rain" : ""}">
+    ${sceneSVG({ night, rain })}
+    ${theirI ? `<button class="islander partner" id="partnerI">${bubble(theirS, "them")}
+        ${avatarSVG(theirI.species, theirI.variant, theirI.outfit, moodOf(state.partner.id), { withScene: false })}
+        <span class="tag">${esc(theirI.name)}</span></button>`
+      : `<div class="islander partner waiting"><div class="bubble">等另一半登島中…</div></div>`}
+    <button class="islander me" id="myI">${bubble(myS, "me")}
+      ${avatarSVG(mineI.species, mineI.variant, mineI.outfit, moodOf(state.me.id), { withScene: false })}
+      <span class="tag">${esc(mineI.name)}</span></button>
+    ${rain ? `<div class="raindrops"></div>` : ""}
+    ${reso ? effectHTML(reso) : ""}
+  </section>
+  <div class="island-actions">
+    <button class="btn" id="statusBtn">${myS ? esc(myS.emoji) + " 換狀態" : "🙂 設定我的狀態"}</button>
+    <label class="btn primary">📷 隨拍<input type="file" accept="image/*" capture="environment" id="snap" hidden></label>
+  </div>
+  <p class="hint">點自己的角色換裝${theirI ? `・點 ${esc(theirI.name)} ${giftedToday ? "今天已經幫他挑過穿搭了" : "幫他挑今天的穿搭（每天一次）"}` : ""}</p>`;
+
+  $("#statusBtn").onclick = openStatus;
+  $("#closetCount").onclick = () => openWardrobe("self");
+  $("#myI").onclick = () => openWardrobe("self");
+  $("#partnerI")?.addEventListener("click", () => openWardrobe("partner"));
+  v.querySelector(".mailbox")?.addEventListener("click", () => { tab = "memories"; render(); });
+  $("#snap").onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const blob = await compress(file, api.mode === "demo" ? 720 : 1440);
+    const url = URL.createObjectURL(blob);
+    sheet(`<h3>送出這張隨拍？</h3><img class="preview" src="${url}"><input class="input" id="cap" maxlength="40" placeholder="寫一句話（可空白）">
+      <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>送出</button></div>`, (s, close) => {
+      s.querySelector("[data-x]").onclick = close;
+      s.querySelector("[data-ok]").onclick = () => { close(); act(() => api.addSnap(blob, s.querySelector("#cap").value.trim()), "隨拍送出了"); };
+    });
+  };
+}
+
+// ---------- 雙人同框特效 ----------
+const HEART = `<svg viewBox="0 0 20 18"><path d="M10 17 C-6 7 2 -4 10 4 C18 -4 26 7 10 17 Z" fill="#E2A99B" stroke="#C87A68" stroke-width="1.2"/></svg>`;
+const SPARKLE = `<svg viewBox="0 0 20 20"><path d="M10 0 L12 8 L20 10 L12 12 L10 20 L8 12 L0 10 L8 8 Z" fill="#D9A76E"/></svg>`;
+function effectHTML(r) {
+  const n = { hearts: 6, cheers: 6, fireflies: 14, snow: 26, sparks: 12 }[r.effect] || 6;
+  const parts = Array.from({ length: n }, (_, i) => {
+    const x = (i * 37 + 11) % 100, delay = ((i * 0.47) % 3).toFixed(2), dur = (3 + (i % 4) * 0.7).toFixed(1);
+    const inner = r.effect === "hearts" ? HEART : r.effect === "cheers" ? SPARKLE : "";
+    return `<span style="--x:${x}%;--d:${delay}s;--t:${dur}s;--i:${i}">${inner}</span>`;
+  }).join("");
+  return `<div class="fx fx-${r.effect}" aria-hidden="true">${parts}</div><div class="reso-caption">${esc(r.text)}</div>`;
+}
+
+// ---------- 狀態 + 心情自動穿搭 ----------
+async function setStatus(emoji, text, mood) {
+  await api.setStatus(emoji, text, mood);
+  const mine = islanderOf(state.me.id);
+  if (!mine.auto_mood) return;
+  let next = mood ? applyMood(mine.outfit, mood, state.unlocks) : { ...mine.outfit };
+  if (!mood && next._moodBase) { delete next.base; delete next._moodBase; }
+  if (JSON.stringify(next) !== JSON.stringify(mine.outfit)) {
+    await api.dressSelf({ outfit: next });
+    toast(`${mine.name} 換上了「${MOOD_PRESETS[normalizeMood(mood)]?.label || "日常"}」的打扮`);
+  }
+}
+function openStatus() {
+  const mine = islanderOf(state.me.id);
+  sheet(`<h3>現在的你</h3>
+    <div class="field-label">心情${mine.auto_mood ? "（會自動換上對應穿搭）" : ""}</div>
+    <div class="status-grid">${Object.entries(MOOD_PRESETS).map(([k, m]) => `<button class="chip" data-m="${k}">${m.emoji} ${m.text}</button>`).join("")}</div>
+    <div class="field-label">其他</div>
+    <div class="status-grid">${EXTRA_STATUSES.map(([e, t]) => `<button class="chip" data-e="${e}" data-t="${t}">${e} ${t}</button>`).join("")}</div>
+    <div class="row"><input class="input" id="ce" maxlength="2" placeholder="😊" style="width:56px"><input class="input" id="ct" maxlength="16" placeholder="自訂一句話"><button class="btn primary" id="cs">好</button></div>`,
+  (s, close) => {
+    s.querySelectorAll(".chip[data-m]").forEach((b) => b.onclick = () => { const m = MOOD_PRESETS[b.dataset.m]; close(); act(() => setStatus(m.emoji, m.text, b.dataset.m)); });
+    s.querySelectorAll(".chip[data-e]").forEach((b) => b.onclick = () => { close(); act(() => setStatus(b.dataset.e, b.dataset.t, null)); });
+    s.querySelector("#cs").onclick = () => {
+      const t = s.querySelector("#ct").value.trim(); if (!t) return;
+      close(); act(() => setStatus(s.querySelector("#ce").value.trim() || "💬", t, null));
+    };
+  });
+}
+
+// ---------- 衣櫃（自己 / 幫對方）----------
+function openWardrobe(who) {
+  const isSelf = who === "self";
+  const target = isSelf ? islanderOf(state.me.id) : islanderOf(state.partner.id);
+  const used = !isSelf && islanderOf(state.me.id).gifted_on === taipeiDateStr();
+  const d = { outfit: { ...target.outfit }, species: charOf(target.species).id, variant: target.variant || "default", auto: target.auto_mood !== false };
+  const mood = moodOf(target.owner_id);
+  let slotTab = "preset", themeTab = "all", page = 0;
+  const PER = 12;
+
+  sheet(`<h3>${isSelf ? "我的衣櫃" : `幫 ${esc(target.name)} 挑今天的穿搭`}</h3>
+    <div class="ward-preview"></div>
+    ${isSelf ? `<div class="char-row"></div><div class="variant-row"></div>` : ""}
+    ${used ? `<div class="notice">今天已經幫 ${esc(pname())} 挑過一次了，明天再來 🌙<br><span class="muted small">你還是可以逛逛衣櫃</span></div>` : ""}
+    <div class="seg wseg">${SLOT_TABS.map((t) => `<button data-s="${t.key}">${t.label}</button>`).join("")}</div>
+    <div class="theme-row">${THEME_TABS.map((t) => `<button class="tchip" data-t="${t.key}">${t.label}</button>`).join("")}</div>
+    <div class="closet"></div>
+    <div class="pager"></div>
+    ${isSelf ? `<label class="switch"><input type="checkbox" id="auto" ${d.auto ? "checked" : ""}> 狀態自動換裝<span class="muted small">切換心情時自動換頭飾、手持與底座；手動穿上的衣服會保留</span></label>` : ""}
+    <div class="row sticky-row"><button class="btn ghost" data-x>算了</button>
+      <button class="btn primary" data-ok ${used ? "disabled" : ""}>${isSelf ? "穿上並同步" : "送給他 🎁"}</button></div>`,
+  (s, close) => {
+    const drawChars = () => {
+      if (!isSelf) return;
+      s.querySelector(".char-row").innerHTML = Object.values(BASE_CHARACTERS).map((c) =>
+        `<button class="char-chip ${c.id === d.species ? "on" : ""}" data-c="${c.id}">${avatarSVG(c.id, c.id === d.species ? d.variant : "default", {}, null, { withScene: false, size: 54 })}<span>${c.name}</span></button>`).join("");
+      const ch = BASE_CHARACTERS[d.species];
+      const vs = Object.entries(ch.variants);
+      s.querySelector(".variant-row").innerHTML = (vs.length > 1 ? vs.map(([k, v]) =>
+        `<button class="item ${k === d.variant ? "on" : ""}" data-v="${k}">${v.name}</button>`).join("") : "") + `<span class="muted small">${esc(ch.en)}・${esc(ch.note)}</span>`;
+      s.querySelectorAll("[data-c]").forEach((b) => b.onclick = () => { d.species = b.dataset.c; d.variant = "default"; draw(); });
+      s.querySelectorAll("[data-v]").forEach((b) => b.onclick = () => { d.variant = b.dataset.v; draw(); });
+    };
+    const draw = () => {
+      s.querySelector(".ward-preview").innerHTML = avatarSVG(d.species, d.variant, d.outfit, mood, { withScene: true });
+      drawChars();
+      s.querySelectorAll(".wseg button").forEach((b) => b.classList.toggle("on", b.dataset.s === slotTab));
+      s.querySelectorAll(".tchip").forEach((b) => b.classList.toggle("on", b.dataset.t === themeTab));
+      s.querySelector(".theme-row").style.display = slotTab === "preset" ? "none" : "";
+      if (slotTab === "preset") {
+        s.querySelector(".pager").innerHTML = "";
+        s.querySelector(".closet").innerHTML = `<div class="closet-grid">${PRESET_OUTFITS.map((p) => {
+          const ok = presetUnlocked(p, state.unlocks), on = d.outfit._preset === p.id;
+          return `<button class="cell ${on ? "on" : ""} ${ok ? "" : "locked"}" data-p="${p.id}"><div class="orb t-daily">${avatarSVG(d.species, d.variant, p.items, null, { withScene: false })}${ok ? "" : `<span class="lock">🔒</span>`}</div>
+            <div class="nm">${esc(p.name)}</div><div class="ctag">${esc(p.en)}</div></button>`;
+        }).join("")}</div><p class="muted small center">一鍵換上整套，四隻角色都能穿</p>`;
+        s.querySelectorAll(".cell[data-p]").forEach((b) => b.onclick = () => {
+          const p = PRESET[b.dataset.p];
+          if (!presetUnlocked(p, state.unlocks)) {
+            const miss = Object.values(p.items).filter((id) => !isUnlocked(id, state.unlocks)).map((id) => ITEM[id].name);
+            return toast(`🔒 還差：${miss.join("、")}`);
+          }
+          d.outfit = { ...p.items, _preset: p.id };
+          if (p.items.outfit) d.outfit._manualOutfit = true;
+          draw();
+        });
+        return;
+      }
+      const slots = SLOT_TABS.find((t) => t.key === slotTab).slots;
+      const list = ACCESSORIES.filter((i) => slots.includes(i.slot) && (themeTab === "all" || i.tab === themeTab));
+      const pages = Math.max(1, Math.ceil(list.length / PER));
+      page = Math.min(page, pages - 1);
+      const shown = list.slice(page * PER, page * PER + PER);
+      s.querySelector(".closet").innerHTML = shown.length ? `<div class="closet-grid">${shown.map((it) => {
+        const ok = isUnlocked(it.id, state.unlocks);
+        const on = d.outfit[it.slot] === it.id || (it.slot === "scene" && !d.outfit.scene && it.id === "scene_meadow");
+        const memo = ok && tagOf(it.id);
+        return `<button class="cell ${on ? "on" : ""} ${ok ? "" : "locked"}" data-id="${it.id}" aria-label="${esc(it.name)}">
+          <div class="orb t-${it.tab}">${itemThumb(it.id)}${ok ? "" : `<span class="lock">🔒</span>`}</div>
+          <div class="nm">${esc(it.name)}</div>
+          <div class="ctag">${esc(memo ? "🏷 " + memo : it.tag)}</div></button>`;
+      }).join("")}</div>` : `<p class="muted small center">這一類還沒有配件</p>`;
+      s.querySelector(".pager").innerHTML = pages > 1 ? `<button class="pg" data-p="-1" ${page === 0 ? "disabled" : ""}>‹</button>${Array.from({ length: pages }, (_, i) => `<span class="dot ${i === page ? "on" : ""}"></span>`).join("")}<button class="pg" data-p="1" ${page === pages - 1 ? "disabled" : ""}>›</button>` : "";
+      s.querySelectorAll(".pg").forEach((b) => b.onclick = () => { page += Number(b.dataset.p); draw(); });
+      s.querySelectorAll(".cell").forEach((b) => b.onclick = () => {
+        const it = ITEM[b.dataset.id];
+        if (!isUnlocked(it.id, state.unlocks)) return toast(`🔒 ${it.name}：${it.hint}`);
+        if (d.outfit[it.slot] === it.id) delete d.outfit[it.slot]; else d.outfit[it.slot] = it.id;
+        delete d.outfit._preset;
+        if (it.slot === "base") delete d.outfit._moodBase;
+        draw();
+      });
+    };
+    s.querySelectorAll(".wseg button").forEach((b) => b.onclick = () => { slotTab = b.dataset.s; page = 0; draw(); });
+    s.querySelectorAll(".tchip").forEach((b) => b.onclick = () => { themeTab = b.dataset.t; page = 0; draw(); });
+    draw();
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelector("[data-ok]").onclick = () => {
+      const outfit = { ...d.outfit };
+      // 手動穿上衣服 → 心情自動換裝不會覆蓋它
+      if (outfit.outfit) { if (outfit.outfit !== target.outfit.outfit || !isSelf) outfit._manualOutfit = true; } else delete outfit._manualOutfit;
+      close();
+      if (isSelf) {
+        const auto = s.querySelector("#auto").checked;
+        act(() => api.dressSelf({ outfit, species: d.species, variant: d.variant, auto_mood: auto }), "換好了，已同步 ✨");
+      } else act(() => api.dressPartner(outfit), `新穿搭送給 ${pname()} 了 🎁`);
+    };
+  });
+}
+
+// ---------- 今日一問 ----------
+function renderQuestion(v) {
+  const q = state.today, pn = esc(pname());
+  if (!q) { v.innerHTML = `<div class="card">題目準備中…</div>`; return; }
+  let body;
+  if (!q.i_answered) {
+    body = `<textarea id="ans" class="input" rows="4" maxlength="300" placeholder="寫下你的回答，${pn} 也回答後才會同時揭曉"></textarea>
+      <button class="btn primary" id="send">封好信封送出 ✉️</button>
+      <p class="muted small">${q.answered_count > 0 ? `${pn} 已經回答了，正在等你 💭` : "題目不會過期，想好再寫也沒關係。"}</p>`;
+  } else if (q.theirs == null) {
+    body = `<div class="ans mine"><b>你的回答</b><p>${esc(q.mine)}</p></div><div class="ans covered">🂠<p>${pn} 的卡片還蓋著，等他寫完就會同時翻開</p></div>`;
+  } else {
+    body = `<div class="reveal"><div class="ans mine"><b>你</b><p>${esc(q.mine)}</p></div><div class="ans theirs"><b>${pn}</b><p>${esc(q.theirs)}</p></div></div>`;
+  }
+  const next = [1, 3, 7, 15, 30].find((n) => n > state.qaPairs);
+  v.innerHTML = `<header class="topbar"><div class="days">今日一問</div><div class="muted small">一起完成 ${state.qaPairs} 題</div></header>
+    <div class="card qcard"><div class="qtext">${esc(q.text)}</div>${body}</div>
+    ${next ? `<p class="hint">再一起完成 ${next - state.qaPairs} 題，衣櫃會出現新的季節配件 🌸</p>` : ""}`;
+  $("#send")?.addEventListener("click", () => {
+    const t = $("#ans").value.trim(); if (!t) return toast("先寫一點點再送出吧");
+    act(() => api.answer(q.id, t), "送出了！");
+  });
+}
+
+// ---------- 回憶 + 願望清單 ----------
+async function renderMemories(v) {
+  v.innerHTML = `<header class="topbar"><div class="seg mseg"><button data-m="timeline" class="${memTab === "timeline" ? "on" : ""}">回憶</button><button data-m="wishes" class="${memTab === "wishes" ? "on" : ""}">願望清單</button></div></header><div id="mbody" class="muted pad">翻找郵筒中…</div>`;
+  v.querySelectorAll(".mseg button").forEach((b) => b.onclick = () => { memTab = b.dataset.m; render(); });
+  const box = $("#mbody");
+  try { memTab === "timeline" ? await drawTimeline(box) : await drawWishes(box); }
+  catch (e) { box.textContent = "讀取失敗：" + e.message; }
+}
+async function drawTimeline(box) {
+  const items = await api.memories(), pn = esc(pname());
+  box.className = "timeline";
+  box.innerHTML = items.length ? items.map((it) => it.type === "qa" ? `
+    <article class="card mem"><time>${esc(String(it.at).slice(0, 10))}</time><div class="qtext small-q">${esc(it.question)}</div>
+      <p><b>你：</b>${esc(it.mine)}</p>${it.theirs ? `<p><b>${pn}：</b>${esc(it.theirs)}</p>` : `<p class="muted">等待揭曉中…</p>`}</article>` : `
+    <article class="card mem snap"><time>${esc(tpDate(it.at))}・${it.mine ? "你拍的" : pn + " 拍的"}</time>
+      <img loading="lazy" src="${esc(it.url)}" alt="">${it.caption ? `<p>${esc(it.caption)}</p>` : ""}</article>`).join("")
+    : `<div class="card muted">還沒有回憶，從今日一問或一張隨拍開始吧。</div>`;
+}
+async function drawWishes(box) {
+  const wishes = await api.wishes();
+  const cat = (k) => WISH_CATEGORIES.find((c) => c.key === k) || WISH_CATEGORIES.at(-1);
+  box.className = "";
+  box.innerHTML = `
+    <form class="card form" id="wf"><div class="row" style="margin:0"><input class="input" name="title" required maxlength="30" placeholder="想一起做的事，例如：看新上映的動畫"></div>
+      <div class="row" style="margin:0"><select class="input" name="cat">${WISH_CATEGORIES.map((c) => `<option value="${c.key}">${c.icon} ${c.label}</option>`).join("")}</select><button class="btn primary">加入</button></div></form>
+    ${wishes.map((w) => {
+      const c = cat(w.category), rewards = ACCESSORIES.filter((i) => i.unlock.type === "wish" && i.unlock.cat === w.category).map((i) => i.name);
+      return `<div class="card wish ${w.done_at ? "done" : ""}">
+        <button class="check" data-done="${w.id}" ${w.done_at ? "disabled" : ""} aria-label="完成">${w.done_at ? "✓" : ""}</button>
+        <div class="wbody"><div>${c.icon} ${esc(w.title)}</div>
+          <div class="muted small">${w.done_at ? `${esc(tpDate(w.done_at))} 完成` : rewards.length ? `完成可解鎖：${rewards.join("、")}` : c.label}</div></div>
+        ${w.done_at ? "" : `<button class="del" data-del="${w.id}" aria-label="刪除">×</button>`}</div>`;
+    }).join("") || `<div class="card muted">還沒有願望，寫下第一個吧。</div>`}`;
+  const f = $("#wf");
+  f.onsubmit = (e) => { e.preventDefault(); act(() => api.addWish(f.title.value.trim(), f.cat.value), "加進願望清單了"); };
+  box.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => act(() => api.deleteWish(b.dataset.del)));
+  box.querySelectorAll("[data-done]").forEach((b) => b.onclick = () => {
+    const w = wishes.find((x) => x.id === b.dataset.done), list = wishUnlocks(w.category, w.title, taipeiDateStr());
+    const fresh = list.filter((u) => !state.unlocks.some((x) => x.item_id === u.item_id));
+    sheet(`<h3>完成「${esc(w.title)}」了嗎？</h3>
+      <p class="muted">${fresh.length ? `衣櫃會新增：${fresh.map((u) => ITEM[u.item_id].name).join("、")}，並記下這次約會當作配件回憶。` : "會記進願望清單的完成紀錄。"}</p>
+      <div class="row"><button class="btn ghost" data-x>還沒</button><button class="btn primary" data-ok>完成了 🎉</button></div>`, (s, close) => {
+      s.querySelector("[data-x]").onclick = close;
+      s.querySelector("[data-ok]").onclick = () => { close(); act(async () => { await api.completeWish(w.id); await api.unlock(fresh); },
+        fresh.length ? `🎁 衣櫃新增：${fresh.map((u) => ITEM[u.item_id].name).join("、")}` : "完成了！"); };
+    });
+  });
+}
+
+// ---------- 我們 ----------
+function renderUs(v) {
+  const mineI = islanderOf(state.me.id);
+  const tags = [...state.unlocks].sort((a, b) => (b.unlocked_at > a.unlocked_at ? 1 : -1)).slice(0, 30);
+  v.innerHTML = `<header class="topbar"><div class="days">我們</div></header>
+  <div class="card form">
+    <label>我的暱稱<input class="input" id="nm" value="${esc(state.me.name)}" maxlength="12"></label>
+    <label>我的角色名字<input class="input" id="iname" value="${esc(mineI.name)}" maxlength="8"></label>
+    <label>在一起的日子<input class="input" id="anniv" type="date" value="${esc(state.couple.anniversary || "")}"></label>
+    <button class="btn primary" id="saveUs">儲存</button>
+  </div>
+  ${!state.partner ? `<div class="card"><b>邀請另一半</b><p class="code">${esc(state.couple.invite_code)}</p><p class="muted small">請他註冊後選「我有邀請碼」輸入這 6 碼。</p></div>` : ""}
+  <div class="card"><b>配件回憶</b><p class="muted small">衣櫃收藏 ${unlockedCount()}/${ACCESSORIES.length}・兩人共用</p>
+    ${tags.length ? `<ul class="tags">${tags.map((u) => `<li><span class="tthumb">${itemThumb(u.item_id)}</span><span><b>${esc(ITEM[u.item_id]?.name || u.item_id)}</b><br><span class="muted small">${esc(u.memory_tag)}</span></span></li>`).join("")}</ul>`
+      : `<p class="muted small">一起完成每日一問、勾掉願望清單、或在節日打開小島，就會收到新配件。</p>`}</div>
+  <div class="card small"><b>小提示</b><p>在 Chrome 選單點「加到主畫面」，就能像 App 一樣從桌面打開。</p>
+    <p class="muted">版本 ${window.APP_VERSION}・${api.mode === "demo" ? "示範模式（資料只存在這支手機）" : "已連線同步"}</p></div>
+  ${api.mode === "demo" ? `<div class="row pad"><button class="btn" id="sw">切換身分</button><button class="btn ghost" id="rs">重設示範資料</button></div>`
+    : `<div class="pad"><button class="btn ghost" id="out">登出</button></div>`}`;
+  $("#saveUs").onclick = () => act(async () => {
+    const nm = $("#nm").value.trim(), iname = $("#iname").value.trim(), an = $("#anniv").value;
+    if (nm && nm !== state.me.name) await api.setMyName(nm);
+    if (iname && iname !== mineI.name) await api.renameMine(iname);
+    if (an !== (state.couple.anniversary || "")) await api.setAnniversary(an);
+  }, "已儲存");
+  $("#sw")?.addEventListener("click", () => { api.switchUser(); refresh(); });
+  $("#rs")?.addEventListener("click", () => sheet(`<h3>清空示範資料？</h3><p class="muted">回到一開始的範例內容。</p>
+    <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>清空</button></div>`,
+    (s, close) => { s.querySelector("[data-x]").onclick = close; s.querySelector("[data-ok]").onclick = () => api.reset(); }));
+  $("#out")?.addEventListener("click", () => api.signOut());
+}
+
+// ---------- 通知類檢查 ----------
+function giftCheck() {
+  const mine = islanderOf(state.me.id);
+  if (!mine || !state.partner || mine.updated_by !== state.partner.id) return;
+  const k = "ci_seen_outfit_" + state.me.id;
+  let seen = ""; try { seen = localStorage.getItem(k) || ""; } catch {}
+  if (seen < mine.updated_at) {
+    try { localStorage.setItem(k, mine.updated_at); } catch {}
+    setTimeout(() => toast(`🎁 ${pname()} 幫你挑了今天的穿搭`), 600);
+  }
+}
+let unlocking = false;
+async function unlockCheck() {
+  if (unlocking) return;
+  const list = pendingUnlocks({ unlocked: state.unlocks, qaPairs: state.qaPairs, today: taipeiDateStr(), anniversary: state.couple.anniversary });
+  if (!list.length) return;
+  unlocking = true;
+  try {
+    await api.unlock(list);
+    state = normalize(await api.load()); render();
+    setTimeout(() => toast(`🎁 衣櫃新增：${list.map((u) => ITEM[u.item_id].name).join("、")}`, 4000), 300);
+  } catch (e) { console.warn(e); } finally { unlocking = false; }
+}
+
+function render() {
+  if (!state.couple) return renderOnboard();
+  shell();
+  const v = $("#view");
+  ({ island: renderIsland, question: renderQuestion, memories: renderMemories, us: renderUs })[tab](v);
+}
+// 舊版的配件 id / 心情代號自動轉成新版
+function normalize(st) {
+  if (!st.couple) return st;
+  st.islanders = st.islanders.map((i) => ({ ...i, outfit: normalizeOutfit(i.outfit) }));
+  st.unlocks = normalizeUnlocks(st.unlocks);
+  // 示範模式全部解鎖，方便試穿每一件與每一組套裝（正式模式照常要一起解鎖）
+  if (api.mode === "demo") for (const it of ACCESSORIES) if (!st.unlocks.some((u) => u.item_id === it.id)) st.unlocks.push({ item_id: it.id, memory_tag: "示範模式試穿", unlocked_at: "" });
+  return st;
+}
+async function refresh() {
+  state = normalize(await api.load());
+  render();
+  if (state.couple) { giftCheck(); unlockCheck(); }
+}
+async function boot() {
+  try {
+    api ??= await createApi();
+    document.body.classList.toggle("demo", api.mode === "demo");
+    const user = await api.session();
+    if (!user) return renderAuth();
+    await refresh();
+    if (!boot.subscribed) { api.subscribe(refresh); boot.subscribed = true; }
+  } catch (e) {
+    app.innerHTML = `<div class="center-page"><h1>連不上小島</h1><p class="muted">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">再試一次</button></div>`;
+  }
+}
+boot();
+// 有新版時：強制抓最新檔案，新版接手後自動重新整理一次
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  const hadOld = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadOld && !reloaded) { reloaded = true; location.reload(); } });
+}
