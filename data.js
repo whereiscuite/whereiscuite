@@ -7,6 +7,38 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
 const nowIso = () => new Date().toISOString();
 
+// 回憶時間軸：把同一天的日記（自己的＋翻開的對方那頁）合成一張
+function diaryDays(entries) {
+  const by = {};
+  for (const e of entries) (by[e.day] ??= { type: "diary", at: e.day, mine: null, theirs: null })[e.mine ? "mine" : "theirs"] = e;
+  return Object.values(by);
+}
+export const FOOD_DEFAULTS = ["拉麵", "火鍋", "便當", "義大利麵", "壽司", "滷肉飯", "韓式炸雞", "早午餐"];
+// 示範模式的範例：昨天兩人的日記、一張購物清單、晚餐選項、幾個行程與排班
+function lifeSeed(today, yesterday) {
+  const d = (n) => taipeiDateStr(new Date(Date.now() + n * 864e5));
+  const e1 = uid(), shop = uid(), food = uid();
+  return {
+    diary: [
+      { id: e1, author: "b", day: yesterday, mood: "tired", body: "今天值班好長，回家看到你留的便當，整個人被救回來了。", photo: null, updated_at: nowIso() },
+      { id: uid(), author: "a", day: yesterday, mood: "happy", body: "下班路上的晚霞超漂亮，拍給你看了。明天想吃拉麵！", photo: null, updated_at: nowIso() },
+    ],
+    notes: [{ id: uid(), entry: e1, author: "a", kind: "hug", body: "", at: nowIso() }, { id: uid(), entry: e1, author: "a", kind: "note", body: "辛苦了，今天早點睡 🫶", at: nowIso() }],
+    lists: [{ id: shop, title: "購物清單", icon: "🛒", kind: "list", created_at: nowIso() }, { id: food, title: "今晚吃什麼", icon: "🍽️", kind: "food", created_at: nowIso() }],
+    items: [
+      ...["牛奶", "雞蛋", "衛生紙", "貓砂"].map((t, i) => ({ id: uid(), list: shop, text: t, done_at: i === 3 ? nowIso() : null, done_by: i === 3 ? "b" : null, created_at: nowIso() })),
+      ...FOOD_DEFAULTS.map((t) => ({ id: uid(), list: food, text: t, done_at: null, done_by: null, created_at: nowIso() })),
+    ],
+    events: [
+      { id: uid(), day: d(0), kind: "shift", title: "值班", at_time: null, note: "", owner: "b" },
+      { id: uid(), day: d(1), kind: "shift", title: "休假", at_time: null, note: "", owner: "b" },
+      { id: uid(), day: d(0), kind: "shift", title: "白班", at_time: null, note: "", owner: "a" },
+      { id: uid(), day: d(3), kind: "event", title: "看電影", at_time: "19:30", note: "", owner: null },
+      { id: uid(), day: d(6), kind: "event", title: "回診", at_time: "10:00", note: "", owner: "a" },
+    ],
+  };
+}
+
 // ---------- 示範模式 ----------
 function demoApi() {
   const KEY = "ci_demo_v2";
@@ -33,10 +65,12 @@ function demoApi() {
         { id: uid(), title: "週末去山上露營", category: "camping", done_at: null, created_at: nowIso() },
       ],
       snaps: [],
+      ...lifeSeed(today, yesterday),
     };
   };
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { db = seed(); }
+  if (!db.diary) Object.assign(db, lifeSeed(taipeiDateStr(), taipeiDateStr(new Date(Date.now() - 864e5))));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { console.warn("示範資料存不下", e); } };
   save();
   const me = () => db.current, other = () => (db.current === "a" ? "b" : "a");
@@ -97,7 +131,56 @@ function demoApi() {
         items.push({ type: "qa", at: dq.date, question: qText(dq.date), mine: mine.body, theirs: theirs ? theirs.body : null });
       }
       for (const s of db.snaps) items.push({ type: "snap", at: s.at, url: s.url, caption: s.caption, mine: s.author === me() });
+      items.push(...diaryDays(await this.diaryRange("2000-01-01", "2999-12-31")));
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
+    },
+    // ---- 交換日記 ----
+    async diaryRange(from, to) {
+      const today = taipeiDateStr();
+      const open = (d) => d < today || db.diary.some((e) => e.day === d && e.author === me());
+      return db.diary.filter((e) => e.day >= from && e.day <= to && (e.author === me() || open(e.day))).map((e) => ({
+        id: e.id, mine: e.author === me(), day: e.day, mood: e.mood, body: e.body, photo: e.photo || null, updated_at: e.updated_at,
+        notes: db.notes.filter((n) => n.entry === e.id).map((n) => ({ id: n.id, mine: n.author === me(), kind: n.kind, body: n.body, at: n.at })),
+      }));
+    },
+    async saveDiary({ day, mood, body, photo, removePhoto }) {
+      let e = db.diary.find((x) => x.day === day && x.author === me());
+      if (!e) { e = { id: uid(), author: me(), day }; db.diary.push(e); }
+      Object.assign(e, { mood, body, updated_at: nowIso() });
+      if (photo) e.photo = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(photo); });
+      if (removePhoto) e.photo = null;
+      save();
+    },
+    async addNote(entryId, body) { db.notes.push({ id: uid(), entry: entryId, author: me(), kind: "note", body, at: nowIso() }); save(); },
+    async toggleHug(entryId) {
+      const i = db.notes.findIndex((n) => n.entry === entryId && n.author === me() && n.kind === "hug");
+      if (i >= 0) db.notes.splice(i, 1); else db.notes.push({ id: uid(), entry: entryId, author: me(), kind: "hug", body: "", at: nowIso() });
+      save();
+    },
+    async deleteNote(id) { db.notes = db.notes.filter((n) => !(n.id === id && n.author === me())); save(); },
+    // ---- 共用清單 ----
+    async lists() {
+      return db.lists.map((l) => ({ ...l, items: db.items.filter((i) => i.list === l.id).map((i) => ({ id: i.id, text: i.text, done_at: i.done_at, done_by_me: i.done_by === me(), created_at: i.created_at })) }));
+    },
+    async addList(title, icon, kind = "list") { const id = uid(); db.lists.push({ id, title, icon, kind, created_at: nowIso() }); save(); return id; },
+    async deleteList(id) { db.lists = db.lists.filter((l) => l.id !== id); db.items = db.items.filter((i) => i.list !== id); save(); },
+    async addItem(listId, text) { db.items.push({ id: uid(), list: listId, text, done_at: null, done_by: null, created_at: nowIso() }); save(); },
+    async addItems(listId, texts) { for (const t of texts) db.items.push({ id: uid(), list: listId, text: t, done_at: null, done_by: null, created_at: nowIso() }); save(); },
+    async setItemDone(id, done) { const i = db.items.find((x) => x.id === id); if (i) Object.assign(i, done ? { done_at: nowIso(), done_by: me() } : { done_at: null, done_by: null }); save(); },
+    async deleteItem(id) { db.items = db.items.filter((i) => i.id !== id); save(); },
+    async clearDone(listId) { db.items = db.items.filter((i) => !(i.list === listId && i.done_at)); save(); },
+    // ---- 行事曆與排班 ----
+    async events(from, to) {
+      return db.events.filter((e) => e.day >= from && e.day <= to).map((e) => ({ ...e, owner: e.owner == null ? "both" : e.owner === me() ? "me" : "them" }));
+    },
+    async addEvent({ day, title, at_time, owner, note }) {
+      db.events.push({ id: uid(), day, kind: "event", title, at_time: at_time || null, note: note || "", owner: owner === "both" ? null : owner === "me" ? me() : other() }); save();
+    },
+    async deleteEvent(id) { db.events = db.events.filter((e) => e.id !== id); save(); },
+    async setShift(day, label) {
+      db.events = db.events.filter((e) => !(e.kind === "shift" && e.day === day && e.owner === me()));
+      if (label) db.events.push({ id: uid(), day, kind: "shift", title: label, at_time: null, note: "", owner: me() });
+      save();
     },
     subscribe(cb) { addEventListener("storage", (e) => { if (e.key === KEY) { db = JSON.parse(e.newValue); cb(); } }); },
     switchUser() { db.current = other(); save(); },
@@ -110,7 +193,7 @@ async function supabaseApi() {
   const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   const must = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
-  let cid = null, myId = null;
+  let cid = null, myId = null, partnerId = null;
 
   return {
     mode: "live",
@@ -138,7 +221,7 @@ async function supabaseApi() {
       const ids = members.map((m) => m.user_id);
       const profiles = must(await sb.from("profiles").select("id, display_name").in("id", ids));
       const name = (id) => profiles.find((p) => p.id === id)?.display_name || "";
-      const partnerId = ids.find((i) => i !== myId);
+      partnerId = ids.find((i) => i !== myId) || null;
       let mine = null, theirs = null;
       if (today?.i_answered) {
         const rows = must(await sb.from("answers").select("user_id, body").eq("daily_question_id", today.id));
@@ -193,12 +276,72 @@ async function supabaseApi() {
         const signed = must(await sb.storage.from("snaps").createSignedUrls(snaps.map((s) => s.path), 3600));
         snaps.forEach((s, i) => items.push({ type: "snap", at: s.created_at, url: signed[i]?.signedUrl, caption: s.caption, mine: s.author_id === myId }));
       }
+      items.push(...diaryDays(await this.diaryRange(taipeiDateStr(new Date(Date.now() - 120 * 864e5)), taipeiDateStr())));
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
+    },
+    // ---- 交換日記 ----
+    async diaryRange(from, to) {
+      const rows = must(await sb.from("diary_entries").select("*").eq("couple_id", cid).gte("day", from).lte("day", to).order("day"));
+      if (!rows.length) return [];
+      const notes = must(await sb.from("diary_notes").select("*").in("entry_id", rows.map((r) => r.id)).order("created_at"));
+      const withPhoto = rows.filter((r) => r.photo_path);
+      const signed = withPhoto.length ? must(await sb.storage.from("snaps").createSignedUrls(withPhoto.map((r) => r.photo_path), 3600)) : [];
+      const url = Object.fromEntries(withPhoto.map((r, i) => [r.id, signed[i]?.signedUrl || null]));
+      return rows.map((e) => ({
+        id: e.id, mine: e.author_id === myId, day: e.day, mood: e.mood, body: e.body, photo: url[e.id] || null, updated_at: e.updated_at,
+        notes: notes.filter((n) => n.entry_id === e.id).map((n) => ({ id: n.id, mine: n.author_id === myId, kind: n.kind, body: n.body, at: n.created_at })),
+      }));
+    },
+    async saveDiary({ day, mood, body, photo, removePhoto }) {
+      const row = { couple_id: cid, author_id: myId, day, mood, body, updated_at: nowIso() };
+      if (photo) {
+        const path = `${cid}/diary/${uid()}.jpg`;
+        must(await sb.storage.from("snaps").upload(path, photo, { contentType: "image/jpeg" }));
+        row.photo_path = path;
+      } else if (removePhoto) row.photo_path = null;
+      must(await sb.from("diary_entries").upsert(row, { onConflict: "couple_id,author_id,day" }));
+    },
+    async addNote(entryId, body) { must(await sb.from("diary_notes").insert({ entry_id: entryId, couple_id: cid, author_id: myId, kind: "note", body })); },
+    async toggleHug(entryId) {
+      const mine = must(await sb.from("diary_notes").select("id").eq("entry_id", entryId).eq("author_id", myId).eq("kind", "hug"));
+      if (mine.length) must(await sb.from("diary_notes").delete().eq("id", mine[0].id));
+      else must(await sb.from("diary_notes").insert({ entry_id: entryId, couple_id: cid, author_id: myId, kind: "hug" }));
+    },
+    async deleteNote(id) { must(await sb.from("diary_notes").delete().eq("id", id)); },
+    // ---- 共用清單 ----
+    async lists() {
+      const [ls, items] = await Promise.all([
+        sb.from("lists").select("*").eq("couple_id", cid).order("created_at").then(must),
+        sb.from("list_items").select("*").eq("couple_id", cid).order("created_at").then(must),
+      ]);
+      return ls.map((l) => ({ ...l, items: items.filter((i) => i.list_id === l.id).map((i) => ({ id: i.id, text: i.text, done_at: i.done_at, done_by_me: i.done_by === myId, created_at: i.created_at })) }));
+    },
+    async addList(title, icon, kind = "list") { return must(await sb.from("lists").insert({ couple_id: cid, title, icon, kind, created_by: myId }).select("id").single()).id; },
+    async deleteList(id) { must(await sb.from("lists").delete().eq("id", id)); },
+    async addItem(listId, text) { must(await sb.from("list_items").insert({ list_id: listId, couple_id: cid, text, created_by: myId })); },
+    async addItems(listId, texts) { if (texts.length) must(await sb.from("list_items").insert(texts.map((text) => ({ list_id: listId, couple_id: cid, text, created_by: myId })))); },
+    async setItemDone(id, done) { must(await sb.from("list_items").update(done ? { done_at: nowIso(), done_by: myId } : { done_at: null, done_by: null }).eq("id", id)); },
+    async deleteItem(id) { must(await sb.from("list_items").delete().eq("id", id)); },
+    async clearDone(listId) { must(await sb.from("list_items").delete().eq("list_id", listId).not("done_at", "is", null)); },
+    // ---- 行事曆與排班 ----
+    async events(from, to) {
+      const rows = must(await sb.from("events").select("*").eq("couple_id", cid).gte("day", from).lte("day", to).order("day"));
+      return rows.map((e) => ({ id: e.id, day: e.day, kind: e.kind, title: e.title, at_time: e.at_time ? e.at_time.slice(0, 5) : null, note: e.note,
+        owner: e.owner_id == null ? "both" : e.owner_id === myId ? "me" : "them" }));
+    },
+    async addEvent({ day, title, at_time, owner, note }) {
+      must(await sb.from("events").insert({ couple_id: cid, day, kind: "event", title, at_time: at_time || null, note: note || "", created_by: myId,
+        owner_id: owner === "both" ? null : owner === "me" ? myId : partnerId }));
+    },
+    async deleteEvent(id) { must(await sb.from("events").delete().eq("id", id)); },
+    async setShift(day, label) {
+      must(await sb.from("events").delete().eq("couple_id", cid).eq("owner_id", myId).eq("day", day).eq("kind", "shift"));
+      if (label) must(await sb.from("events").insert({ couple_id: cid, owner_id: myId, day, kind: "shift", title: label, created_by: myId }));
     },
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
       ch.subscribe();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });

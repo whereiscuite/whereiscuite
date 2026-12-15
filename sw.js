@@ -1,6 +1,6 @@
 // 離線快取。改版時把 VERSION 加一，手機下次打開就會換成新版。
-const VERSION = "ci-1.4.1";
-const FILES = ["./", "index.html", "icon-192.png", "icon-512.png", "style.css", "app.js", "data.js", "art.js", "characters.js", "assetsPack.js", "dressup.js", "questions.js", "config.js", "manifest.json", "icon.svg"];
+const VERSION = "ci-2.0.0";
+const FILES = ["./", "index.html", "icon-192.png", "icon-512.png", "style.css", "app.js", "data.js", "art.js", "characters.js", "assetsPack.js", "dressup.js", "pages2.js", "questions.js", "config.js", "manifest.json", "icon.svg"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))));

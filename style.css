@@ -207,3 +207,109 @@ h1, h3, .days, .qtext, .center-page h1 { font-family: "LXGW WenKai TC", "Noto Se
 .cell .ctag { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .avatar .char.sway { transform-box: fill-box; transform-origin: 50% 100%; animation: sway 4s ease-in-out infinite; }
 @keyframes sway { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.2deg); } }
+
+/* ===================== 2.0：交換日記・生活 ===================== */
+.center { text-align: center; } .wide { width: 100%; }
+.btn.sm { padding: 7px 12px; font-size: 13px; }
+.del.sm { width: 26px; height: 26px; font-size: 18px; flex: none; }
+.qlabel { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; color: var(--chestnut); font-size: 14px; }
+.qcard .qtext { font-size: 18px; }
+
+/* 日記頁 */
+.dpage { display: flex; flex-direction: column; gap: 12px; }
+.dtitle { font-family: "LXGW WenKai TC", serif; font-size: 18px; font-weight: 700; }
+.dentry { border-radius: 18px; padding: 14px; background: #F7EFE6; display: flex; flex-direction: column; gap: 8px; }
+.dentry.theirs { background: #EEF1EA; }
+.dentry.covered { background: repeating-linear-gradient(45deg, #F1E9DD 0 10px, #F7F2E9 10px 20px); text-align: center; font-size: 30px; color: var(--muted); }
+.dentry.covered p, .dentry.waiting p { font-size: 14px; margin: 4px 0 0; }
+.dentry.waiting { background: #F7F2E9; text-align: center; }
+.dhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mood-tag { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; padding: 3px 10px; font-size: 13px; white-space: nowrap; }
+.dbody { margin: 0; white-space: pre-wrap; line-height: 1.65; }
+.dphoto { width: 100%; border-radius: 14px; display: block; }
+.dactions { display: flex; gap: 8px; }
+.btn.hugged { background: #F8E3DD; border-color: var(--sakura); }
+.hugline { font-size: 13px; color: var(--terra); }
+.notes { display: flex; flex-direction: column; gap: 6px; }
+.note { background: rgba(255,253,249,.8); border-radius: 12px; padding: 7px 10px; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.note b { font-size: 12px; color: var(--muted); flex: none; } .note.mine b { color: var(--terra); }
+.note-form, .add-row { display: flex; gap: 6px; align-items: center; } .note-form .input, .add-row .input { padding: 8px 12px; font-size: 14px; }
+.add-row .btn, .note-form .btn { flex: none; white-space: nowrap; }
+.mood-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mp { display: flex; flex-direction: column; align-items: center; border-radius: 14px; padding: 6px 0 4px; background: #FFFDF9; border: 1.5px solid transparent; cursor: pointer; }
+.mp input { position: absolute; opacity: 0; pointer-events: none; }
+.mp span { font-size: 22px; } .mp small { font-size: 12px; color: var(--muted); }
+.mp:has(input:checked) { background: var(--c); border-color: #C9B79F; } .mp:has(input:checked) small { color: var(--ink); }
+.photo-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dthumb { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; }
+
+/* 月曆（日記本與行事曆共用） */
+.cal-card { padding: 14px 10px; }
+.cal-head { display: flex; justify-content: space-between; align-items: center; padding: 0 6px 8px; font-family: "LXGW WenKai TC", serif; font-size: 17px; }
+.cal-head .pg { width: 36px; height: 36px; }
+.cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-week span { text-align: center; font-size: 12px; color: var(--muted); padding: 2px 0 4px; }
+.cal-cell { min-height: 54px; border: 0; border-radius: 12px; background: #F7F2E9; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 1px; color: var(--ink); }
+.cal-cell.blank { background: transparent; }
+.cal-cell.today { box-shadow: inset 0 0 0 2px var(--terra); }
+.cal-cell[disabled] { opacity: .4; }
+.cal-cell .num { font-size: 12px; }
+.cal-cell .dots { display: flex; gap: 2px; }
+.mdot { width: 18px; height: 18px; border-radius: 50%; font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.mdot.empty { background: transparent; border: 1px dashed #D9CDBD; width: 16px; height: 16px; }
+.msum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; } .msum b { width: 100%; font-size: 14px; }
+.mchip { border-radius: 999px; padding: 2px 8px; font-size: 13px; }
+.dmem { display: flex; gap: 10px; margin-top: 10px; } .dmem p { margin: 4px 0 0; white-space: pre-wrap; }
+.dmem img { width: 100%; max-width: 220px; border-radius: 12px; margin-top: 6px; display: block; }
+
+/* 清單 */
+.list-card { display: flex; flex-direction: column; gap: 10px; }
+.lhead { display: flex; align-items: center; gap: 8px; } .lhead b { flex: 1; font-size: 16px; }
+.items { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.items li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px dashed var(--line); }
+.items li:first-child { border-top: 0; }
+.items .check { width: 26px; height: 26px; }
+.items li.done .check { background: var(--matcha); border-color: #7C8F6D; }
+.itext { flex: 1; display: flex; flex-direction: column; } .itext small { font-size: 11px; color: var(--muted); }
+.items li.done .itext { color: var(--muted); } .items li.done .itext .t { text-decoration: line-through; }
+.icon-pick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.icon-pick label { cursor: pointer; } .icon-pick input { position: absolute; opacity: 0; }
+.icon-pick span { display: inline-flex; width: 42px; height: 42px; align-items: center; justify-content: center; border-radius: 12px; background: #F7F2E9; font-size: 22px; border: 1.5px solid transparent; }
+.icon-pick input:checked + span { border-color: var(--terra); background: #F8ECE7; }
+
+/* 行事曆與排班 */
+.shift-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px 8px; }
+.shift-chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.schip { border: 1.5px solid transparent; background: var(--c, #F1E9DD); border-radius: 999px; padding: 5px 10px; font-size: 13px; }
+.schip.on { border-color: var(--ink); }
+.legend { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 3px; }
+.legend i, .evdots b { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.o-me { background: var(--terra); } .o-them { background: #7F9BB5; } .o-both { background: var(--matcha); }
+.cal-cell .shifts { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 0 2px; }
+.cal-cell .shifts i { font-style: normal; font-size: 10px; border-radius: 5px; line-height: 14px; text-align: center; }
+.cal-cell .shifts i.them { outline: 1px solid #7F9BB5; outline-offset: -1px; }
+.cal-cell .shifts i.none { height: 0; }
+.cal-cell .evdots { display: flex; gap: 2px; margin-top: auto; }
+.uplist { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.uplist li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.uplist .when { color: var(--muted); font-size: 12px; min-width: 92px; }
+.pill { color: #fff; border-radius: 999px; padding: 1px 8px; font-size: 11px; flex: none; }
+.dayshifts { display: flex; gap: 14px; font-size: 14px; margin-bottom: 6px; }
+.dayshifts i { font-style: normal; border-radius: 6px; padding: 1px 6px; }
+.evform { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+
+/* 吃什麼 */
+.big-emoji { font-size: 42px; }
+.wheel-card { text-align: center; }
+.wheel-wrap { position: relative; width: min(78vw, 300px); aspect-ratio: 1; margin: 8px auto 0; }
+.wheel { width: 100%; height: 100%; border-radius: 50%; box-shadow: var(--shadow); }
+.wheel svg { width: 100%; height: 100%; display: block; }
+.pointer { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); color: var(--terra); font-size: 22px; z-index: 2; }
+.wheel-result { margin-top: 12px; font-size: 16px; min-height: 24px; } .wheel-result b { color: var(--terra); font-size: 20px; }
+.opt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.ochip { background: #F7F2E9; border-radius: 999px; padding: 4px 4px 4px 12px; font-size: 14px; display: inline-flex; align-items: center; gap: 2px; }
+.ochip button { border: 0; background: none; color: var(--muted); font-size: 16px; width: 24px; height: 24px; }
+.tabs button { max-width: 96px; }
+
+.dmem .mood-tag { align-self: flex-start; padding: 3px 7px; }
+.note .del.sm { margin-left: auto; }

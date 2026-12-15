@@ -5,6 +5,7 @@ import { ACCESSORIES, ITEM, SLOT_TABS, THEME_TABS, WISH_CATEGORIES, MOOD_PRESETS
   PRESET_OUTFITS, PRESET, presetUnlocked, CHARACTERS } from "./assetsPack.js";
 import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
 import { taipeiDateStr } from "./questions.js";
+import { renderDiary, renderLife, diaryMemoryHTML } from "./pages2.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -118,7 +119,7 @@ function shell() {
   app.innerHTML = `
     <main id="view"></main>
     <nav class="tabs">
-      ${[["island", "🏝️", "小島"], ["question", "💭", "今日一問"], ["memories", "📮", "回憶"], ["us", "🫶", "我們"]]
+      ${[["island", "🏝️", "小島"], ["diary", "📖", "日記"], ["life", "🧺", "生活"], ["memories", "📮", "回憶"], ["us", "🫶", "我們"]]
         .map(([k, i, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}"><span>${i}</span>${l}</button>`).join("")}
     </nav>
     ${api.mode === "demo" ? `<button class="demo-chip" id="demoSwitch">示範模式・現在是「${esc(state.me.name)}」⇄</button>` : ""}`;
@@ -319,12 +320,13 @@ function openWardrobe(who) {
 }
 
 // ---------- 今日一問 ----------
-function renderQuestion(v) {
+// 今日一問（放在「日記 → 今天」最上面）
+function questionCard() {
   const q = state.today, pn = esc(pname());
-  if (!q) { v.innerHTML = `<div class="card">題目準備中…</div>`; return; }
+  if (!q) return `<div class="card">題目準備中…</div>`;
   let body;
   if (!q.i_answered) {
-    body = `<textarea id="ans" class="input" rows="4" maxlength="300" placeholder="寫下你的回答，${pn} 也回答後才會同時揭曉"></textarea>
+    body = `<textarea id="ans" class="input" rows="3" maxlength="300" placeholder="寫下你的回答，${pn} 也回答後才會同時揭曉"></textarea>
       <button class="btn primary" id="send">封好信封送出 ✉️</button>
       <p class="muted small">${q.answered_count > 0 ? `${pn} 已經回答了，正在等你 💭` : "題目不會過期，想好再寫也沒關係。"}</p>`;
   } else if (q.theirs == null) {
@@ -333,14 +335,18 @@ function renderQuestion(v) {
     body = `<div class="reveal"><div class="ans mine"><b>你</b><p>${esc(q.mine)}</p></div><div class="ans theirs"><b>${pn}</b><p>${esc(q.theirs)}</p></div></div>`;
   }
   const next = [1, 3, 7, 15, 30].find((n) => n > state.qaPairs);
-  v.innerHTML = `<header class="topbar"><div class="days">今日一問</div><div class="muted small">一起完成 ${state.qaPairs} 題</div></header>
-    <div class="card qcard"><div class="qtext">${esc(q.text)}</div>${body}</div>
-    ${next ? `<p class="hint">再一起完成 ${next - state.qaPairs} 題，衣櫃會出現新的季節配件 🌸</p>` : ""}`;
-  $("#send")?.addEventListener("click", () => {
-    const t = $("#ans").value.trim(); if (!t) return toast("先寫一點點再送出吧");
-    act(() => api.answer(q.id, t), "送出了！");
+  return `<div class="card qcard"><div class="qlabel">💭 今日一問<span class="muted small">一起完成 ${state.qaPairs} 題${next ? `・再 ${next - state.qaPairs} 題解鎖新配件` : ""}</span></div><div class="qtext">${esc(q.text)}</div>${body}</div>`;
+}
+function bindQuestion(root) {
+  root.querySelector("#send")?.addEventListener("click", () => {
+    const t = root.querySelector("#ans").value.trim(); if (!t) return toast("先寫一點點再送出吧");
+    act(() => api.answer(state.today.id, t), "送出了！");
   });
 }
+const ctx = {
+  get api() { return api; }, get state() { return state; },
+  esc, sheet, toast, act, compress, pname, questionCard, bindQuestion,
+};
 
 // ---------- 回憶 + 願望清單 ----------
 async function renderMemories(v) {
@@ -353,12 +359,12 @@ async function renderMemories(v) {
 async function drawTimeline(box) {
   const items = await api.memories(), pn = esc(pname());
   box.className = "timeline";
-  box.innerHTML = items.length ? items.map((it) => it.type === "qa" ? `
+  box.innerHTML = items.length ? items.map((it) => it.type === "diary" ? diaryMemoryHTML(it, ctx) : it.type === "qa" ? `
     <article class="card mem"><time>${esc(String(it.at).slice(0, 10))}</time><div class="qtext small-q">${esc(it.question)}</div>
       <p><b>你：</b>${esc(it.mine)}</p>${it.theirs ? `<p><b>${pn}：</b>${esc(it.theirs)}</p>` : `<p class="muted">等待揭曉中…</p>`}</article>` : `
     <article class="card mem snap"><time>${esc(tpDate(it.at))}・${it.mine ? "你拍的" : pn + " 拍的"}</time>
       <img loading="lazy" src="${esc(it.url)}" alt="">${it.caption ? `<p>${esc(it.caption)}</p>` : ""}</article>`).join("")
-    : `<div class="card muted">還沒有回憶，從今日一問或一張隨拍開始吧。</div>`;
+    : `<div class="card muted">還沒有回憶，從今日一問、交換日記或一張隨拍開始吧。</div>`;
 }
 async function drawWishes(box) {
   const wishes = await api.wishes();
@@ -451,7 +457,7 @@ function render() {
   if (!state.couple) return renderOnboard();
   shell();
   const v = $("#view");
-  ({ island: renderIsland, question: renderQuestion, memories: renderMemories, us: renderUs })[tab](v);
+  ({ island: renderIsland, diary: (x) => renderDiary(x, ctx), life: (x) => renderLife(x, ctx), memories: renderMemories, us: renderUs })[tab](v);
 }
 // 舊版的配件 id / 心情代號自動轉成新版
 function normalize(st) {
@@ -464,7 +470,9 @@ function normalize(st) {
 }
 async function refresh() {
   state = normalize(await api.load());
-  render();
+  // 正在日記或生活頁打字時，對方那邊的即時更新不要把畫面洗掉
+  const typing = tab !== "island" && document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
+  if (!typing) render();
   if (state.couple) { giftCheck(); unlockCheck(); }
 }
 async function boot() {
