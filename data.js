@@ -14,7 +14,7 @@ function diaryDays(entries) {
   return Object.values(by);
 }
 export const FOOD_DEFAULTS = ["拉麵", "火鍋", "便當", "義大利麵", "壽司", "滷肉飯", "韓式炸雞", "早午餐"];
-// 示範模式的範例：昨天兩人的日記、一張購物清單、晚餐選項、幾個行程與排班
+// 示範模式的範例：昨天兩人的日記、一張購物清單、晚餐選項、幾個行程
 function lifeSeed(today, yesterday) {
   const d = (n) => taipeiDateStr(new Date(Date.now() + n * 864e5));
   const e1 = uid(), shop = uid(), food = uid();
@@ -30,10 +30,8 @@ function lifeSeed(today, yesterday) {
       ...FOOD_DEFAULTS.map((t) => ({ id: uid(), list: food, text: t, done_at: null, done_by: null, created_at: nowIso() })),
     ],
     events: [
-      { id: uid(), day: d(0), kind: "shift", title: "值班", at_time: null, note: "", owner: "b" },
-      { id: uid(), day: d(1), kind: "shift", title: "休假", at_time: null, note: "", owner: "b" },
-      { id: uid(), day: d(0), kind: "shift", title: "白班", at_time: null, note: "", owner: "a" },
       { id: uid(), day: d(3), kind: "event", title: "看電影", at_time: "19:30", note: "", owner: null },
+      { id: uid(), day: d(10), kind: "event", title: "交換禮物", at_time: null, note: "", owner: null },
       { id: uid(), day: d(6), kind: "event", title: "回診", at_time: "10:00", note: "", owner: "a" },
     ],
   };
@@ -169,7 +167,7 @@ function demoApi() {
     async setItemDone(id, done) { const i = db.items.find((x) => x.id === id); if (i) Object.assign(i, done ? { done_at: nowIso(), done_by: me() } : { done_at: null, done_by: null }); save(); },
     async deleteItem(id) { db.items = db.items.filter((i) => i.id !== id); save(); },
     async clearDone(listId) { db.items = db.items.filter((i) => !(i.list === listId && i.done_at)); save(); },
-    // ---- 行事曆與排班 ----
+    // ---- 行事曆 ----
     async events(from, to) {
       return db.events.filter((e) => e.day >= from && e.day <= to).map((e) => ({ ...e, owner: e.owner == null ? "both" : e.owner === me() ? "me" : "them" }));
     },
@@ -177,11 +175,6 @@ function demoApi() {
       db.events.push({ id: uid(), day, kind: "event", title, at_time: at_time || null, note: note || "", owner: owner === "both" ? null : owner === "me" ? me() : other() }); save();
     },
     async deleteEvent(id) { db.events = db.events.filter((e) => e.id !== id); save(); },
-    async setShift(day, label) {
-      db.events = db.events.filter((e) => !(e.kind === "shift" && e.day === day && e.owner === me()));
-      if (label) db.events.push({ id: uid(), day, kind: "shift", title: label, at_time: null, note: "", owner: me() });
-      save();
-    },
     subscribe(cb) { addEventListener("storage", (e) => { if (e.key === KEY) { db = JSON.parse(e.newValue); cb(); } }); },
     switchUser() { db.current = other(); save(); },
     reset() { localStorage.removeItem(KEY); location.reload(); },
@@ -323,7 +316,7 @@ async function supabaseApi() {
     async setItemDone(id, done) { must(await sb.from("list_items").update(done ? { done_at: nowIso(), done_by: myId } : { done_at: null, done_by: null }).eq("id", id)); },
     async deleteItem(id) { must(await sb.from("list_items").delete().eq("id", id)); },
     async clearDone(listId) { must(await sb.from("list_items").delete().eq("list_id", listId).not("done_at", "is", null)); },
-    // ---- 行事曆與排班 ----
+    // ---- 行事曆 ----
     async events(from, to) {
       const rows = must(await sb.from("events").select("*").eq("couple_id", cid).gte("day", from).lte("day", to).order("day"));
       return rows.map((e) => ({ id: e.id, day: e.day, kind: e.kind, title: e.title, at_time: e.at_time ? e.at_time.slice(0, 5) : null, note: e.note,
@@ -334,10 +327,6 @@ async function supabaseApi() {
         owner_id: owner === "both" ? null : owner === "me" ? myId : partnerId }));
     },
     async deleteEvent(id) { must(await sb.from("events").delete().eq("id", id)); },
-    async setShift(day, label) {
-      must(await sb.from("events").delete().eq("couple_id", cid).eq("owner_id", myId).eq("day", day).eq("kind", "shift"));
-      if (label) must(await sb.from("events").insert({ couple_id: cid, owner_id: myId, day, kind: "shift", title: label, created_by: myId }));
-    },
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");

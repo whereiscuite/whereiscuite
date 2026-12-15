@@ -313,3 +313,15 @@ h1, h3, .days, .qtext, .center-page h1 { font-family: "LXGW WenKai TC", "Noto Se
 
 .dmem .mood-tag { align-self: flex-start; padding: 3px 7px; }
 .note .del.sm { margin-left: auto; }
+
+/* 週末與國定假日 */
+.cal-cell.weekend .num { color: var(--terra); }
+.cal-cell.holiday { background: #F6E1DA; } .cal-cell.holiday .num { color: #B0574A; font-weight: 700; }
+.cal-cell .hname { font-size: 9px; color: #B0574A; line-height: 1.1; }
+.cal-cell .evtag { font-size: 10px; line-height: 14px; border-radius: 5px; padding: 0 2px; color: #fff; width: calc(100% - 4px); overflow: hidden; white-space: nowrap; }
+.cal-cell .evmore { font-size: 10px; color: var(--muted); }
+.legend-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; padding: 0 6px 8px; }
+.legend i.hol { background: #F6E1DA; border: 1px solid #E3B3A7; border-radius: 3px; }
+.pill.hol { background: #D98C7E; } .pill.wk { background: #C9A27E; }
+.uplist li.holi { color: #B0574A; }
+h3 .pill { vertical-align: middle; font-size: 12px; margin-left: 6px; }

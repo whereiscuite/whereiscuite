@@ -5,7 +5,7 @@ import { ACCESSORIES, ITEM, SLOT_TABS, THEME_TABS, WISH_CATEGORIES, MOOD_PRESETS
   PRESET_OUTFITS, PRESET, presetUnlocked, CHARACTERS } from "./assetsPack.js";
 import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
 import { taipeiDateStr } from "./questions.js";
-import { renderDiary, renderLife, diaryMemoryHTML } from "./pages2.js";
+import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar } from "./pages2.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -350,10 +350,10 @@ const ctx = {
 
 // ---------- 回憶 + 願望清單 ----------
 async function renderMemories(v) {
-  v.innerHTML = `<header class="topbar"><div class="seg mseg"><button data-m="timeline" class="${memTab === "timeline" ? "on" : ""}">回憶</button><button data-m="wishes" class="${memTab === "wishes" ? "on" : ""}">願望清單</button></div></header><div id="mbody" class="muted pad">翻找郵筒中…</div>`;
+  v.innerHTML = `<header class="topbar"><div class="seg mseg"><button data-m="timeline" class="${memTab === "timeline" ? "on" : ""}">回憶</button><button data-m="cal" class="${memTab === "cal" ? "on" : ""}">行事曆</button><button data-m="wishes" class="${memTab === "wishes" ? "on" : ""}">願望清單</button></div></header><div id="mbody" class="muted pad">翻找郵筒中…</div>`;
   v.querySelectorAll(".mseg button").forEach((b) => b.onclick = () => { memTab = b.dataset.m; render(); });
   const box = $("#mbody");
-  try { memTab === "timeline" ? await drawTimeline(box) : await drawWishes(box); }
+  try { memTab === "timeline" ? await drawTimeline(box) : memTab === "cal" ? (box.className = "", await drawCalendar(box, ctx, () => renderMemories(v))) : await drawWishes(box); }
   catch (e) { box.textContent = "讀取失敗：" + e.message; }
 }
 async function drawTimeline(box) {
