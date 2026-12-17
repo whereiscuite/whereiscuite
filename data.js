@@ -106,6 +106,10 @@ function demoApi() {
   return {
     mode: "demo",
     async session() { return { id: me() }; },
+    async myEmail() { return me() === "a" ? "xiaokui@example.com" : "azhe@example.com"; },
+    async pendingEmail() { return ""; },
+    async changeEmail() { throw new Error("示範模式不能換 Email，正式版才可以"); },
+    async changePassword() { throw new Error("示範模式不能改密碼，正式版才可以"); },
     async load() {
       const dq = todayDq(), ans = db.answers.filter((a) => a.dq === dq.id);
       const mine = ans.find((a) => a.user === me()), theirs = ans.find((a) => a.user === other());
@@ -260,6 +264,14 @@ async function supabaseApi() {
       if (!d.session) throw new Error("已寄出確認信，請到信箱點連結後再登入（或在 Supabase 關閉 Confirm email）");
     },
     async signOut() { await sb.auth.signOut(); location.reload(); },
+    async myEmail() { const { data } = await sb.auth.getUser(); return data.user?.email || ""; },
+    async pendingEmail() { const { data } = await sb.auth.getUser(); return data.user?.new_email || ""; },
+    // 換 Email：Supabase 會寄確認信（預設寄到新舊兩個信箱），點完連結才會換成新的
+    async changeEmail(email) {
+      const { data } = must(await sb.auth.updateUser({ email }, { emailRedirectTo: location.origin + location.pathname }));
+      return data?.user?.email === email ? "done" : "sent";
+    },
+    async changePassword(password) { must(await sb.auth.updateUser({ password })); },
     async createCouple(p) { return must(await sb.rpc("create_couple", { p_name: p.name, p_species: p.species, p_islander: p.islander, p_anniversary: p.anniversary || null })); },
     async joinCouple(p) { return must(await sb.rpc("join_couple", { p_code: p.code, p_name: p.name, p_species: p.species, p_islander: p.islander })); },
     async load() {

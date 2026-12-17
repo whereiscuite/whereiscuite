@@ -647,7 +647,10 @@ function renderUs(v) {
   <div class="card small"><b>小提示</b><p>在 Chrome 選單點「加到主畫面」，就能像 App 一樣從桌面打開。</p>
     <p class="muted">版本 ${window.APP_VERSION}・${api.mode === "demo" ? "示範模式（資料只存在這支手機）" : "已連線同步"}</p></div>
   ${api.mode === "demo" ? `<div class="row pad"><button class="btn" id="sw">切換身分</button><button class="btn ghost" id="rs">重設示範資料</button></div>`
-    : `<div class="pad"><button class="btn ghost" id="out">登出</button></div>`}`;
+    : `<div class="card form acct"><b>🔐 登入帳號</b>
+        <p class="small">目前的 Email：<span id="curEmail" class="muted">讀取中…</span></p><p class="small muted" id="pendEmail"></p>
+        <div class="row" style="margin:0"><button class="btn" id="chEmail">更換 Email</button><button class="btn" id="chPw">修改密碼</button></div></div>
+      <div class="pad"><button class="btn ghost" id="out">登出</button></div>`}`;
   $("#saveUs").onclick = () => act(async () => {
     const nm = $("#nm").value.trim(), iname = $("#iname").value.trim(), an = $("#anniv").value;
     if (nm && nm !== state.me.name) await api.setMyName(nm);
@@ -659,6 +662,33 @@ function renderUs(v) {
     <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>清空</button></div>`,
     (s, close) => { s.querySelector("[data-x]").onclick = close; s.querySelector("[data-ok]").onclick = () => api.reset(); }));
   $("#out")?.addEventListener("click", () => api.signOut());
+  if ($("#curEmail")) {
+    api.myEmail().then((e) => { const x = $("#curEmail"); if (x) x.textContent = e; });
+    api.pendingEmail().then((e) => { const x = $("#pendEmail"); if (x && e) x.textContent = `等待確認中：${e}（到信箱點確認連結後才會換成這個）`; });
+  }
+  $("#chEmail")?.addEventListener("click", () => sheet(`<h3>更換登入 Email</h3>
+      <p class="muted small">Supabase 會寄確認信到新的信箱（通常舊信箱也會收到一封）。點完確認連結之前，還是用原本的 Email 登入；確認後就改用新的 Email，密碼不變，小島的資料都不會動。</p>
+      <input class="input" id="ne" type="email" autocomplete="email" placeholder="新的 Email">
+      <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>寄出確認信</button></div>`, (s, close) => {
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelector("[data-ok]").onclick = async () => {
+      const e = s.querySelector("#ne").value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) return toast("Email 格式看起來不太對");
+      try { const r = await api.changeEmail(e); close(); toast(r === "done" ? `已經換成 ${e}，下次用新的 Email 登入` : `確認信寄出了，到 ${e} 的信箱點連結就完成（也看看舊信箱）`, 6000); render(); }
+      catch (err) { toast("沒換成功：" + err.message); }
+    };
+  }));
+  $("#chPw")?.addEventListener("click", () => sheet(`<h3>修改密碼</h3>
+      <input class="input" id="np" type="password" autocomplete="new-password" minlength="6" placeholder="新密碼（至少 6 個字）">
+      <input class="input" id="np2" type="password" autocomplete="new-password" placeholder="再輸入一次" style="margin-top:8px">
+      <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>更新密碼</button></div>`, (s, close) => {
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelector("[data-ok]").onclick = async () => {
+      const a = s.querySelector("#np").value, b = s.querySelector("#np2").value;
+      if (a.length < 6) return toast("密碼至少 6 個字"); if (a !== b) return toast("兩次輸入的不一樣");
+      try { await api.changePassword(a); close(); toast("密碼改好了，下次用新密碼登入"); } catch (err) { toast("沒改成功：" + err.message); }
+    };
+  }));
   $("#dtest").onclick = async () => {
     const b = $("#dtest"); b.disabled = true; b.textContent = "連線中…";
     try { const r = await drivePing($("#durl").value, $("#dkey").value); toast(`✓ 連上了：${r.folder}`); }
