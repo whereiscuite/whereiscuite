@@ -390,6 +390,7 @@ async function supabaseApi() {
       if (kind === "snap") must(await sb.from("snaps").update({ original_id: fileId }).eq("id", ref));
       else must(await sb.from("diary_entries").update({ photo_original_id: fileId }).eq("id", ref));
     },
+    async saveCity(city) { must(await sb.from("app_settings").upsert({ couple_id: cid, weather_city: city, updated_at: nowIso() })); },
     async saveSettings(url, key) { must(await sb.from("app_settings").upsert({ couple_id: cid, drive_url: url, drive_key: key, updated_at: nowIso() })); },
     async myPhotosToTidy() {
       const [sn, di] = await Promise.all([

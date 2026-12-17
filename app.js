@@ -7,13 +7,12 @@ import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
 import { taipeiDateStr } from "./questions.js";
 import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar } from "./pages2.js";
 import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip } from "./travel.js";
+import { CITIES, WX, getWeather, cachedWeather, phaseOf, wxIcon } from "./weather.js";
 import { setDrive, driveOn, drivePing, driveUpload, driveGet, enqueueOriginal, flushOriginals } from "./drive.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const app = $("#app");
-const RAINY_MOODS = new Set(["calm_down"]);
-const RAINY_EMOJI = new Set(["🤒"]);
 
 let api, state, tab = "island", memTab = "timeline";
 
@@ -132,8 +131,7 @@ function shell() {
 function renderIsland(v) {
   const mineI = islanderOf(state.me.id), theirI = state.partner && islanderOf(state.partner.id);
   const myS = state.statuses[state.me.id], theirS = state.partner && state.statuses[state.partner.id];
-  const rain = [myS, theirS].some((s) => s && (RAINY_MOODS.has(s.mood) || RAINY_EMOJI.has(s.emoji)));
-  const night = taipeiHour() >= 18 || taipeiHour() < 6;
+  const wx = state.weather || cachedWeather(wxCity()), phase = phaseOf(wx), kind = wx?.kind || "clear";
   const days = daysTogether(state.couple.anniversary);
   const bubble = (s, who) => s ? `<div class="bubble">${esc(s.emoji)} ${esc(s.text)}</div>` : `<div class="bubble empty">${who === "me" ? "設定狀態" : "…"}</div>`;
   const reso = theirI ? resonance(mineI.outfit, theirI.outfit) : null;
@@ -145,8 +143,9 @@ function renderIsland(v) {
     <div class="days">${days ? `在一起第 <b>${days}</b> 天` : `<span class="muted">到「我們」設定紀念日</span>`}</div>
     <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button></div>
   </header>
-  <section class="scene ${rain ? "rain" : ""} ${back ? "has-mail" : ""}">
-    ${sceneSVG({ night, rain })}
+  <section class="scene ph-${phase} wx-${kind} ${back ? "has-mail" : ""}">
+    ${sceneSVG({ phase, kind })}
+    <button class="wx-chip" id="wxChip">${wx ? `${wxIcon(wx, phase)} ${esc(wx.city)} ${wx.temp}°` : `🌤️ ${esc(wxCity())}`}</button>
     ${away ? `<div class="away-wrap"><div class="away-status">${awayChip(mineI.name, myS, true)}${theirI ? awayChip(theirI.name, theirS, false) : ""}</div>
       <button class="away-sign" id="awaySign">${SIGN_SVG}<b>🧳 ${names} 去旅行了</b><small>${etaText(trip.returns_at)}</small></button></div>` : `${theirI ? `<button class="islander partner" id="partnerI">${bubble(theirS, "them")}
         ${avatarSVG(theirI.species, theirI.variant, theirI.outfit, moodOf(state.partner.id), { withScene: false })}
@@ -155,7 +154,7 @@ function renderIsland(v) {
     <button class="islander me" id="myI">${bubble(myS, "me")}
       ${avatarSVG(mineI.species, mineI.variant, mineI.outfit, moodOf(state.me.id), { withScene: false })}
       <span class="tag">${esc(mineI.name)}</span></button>`}
-    ${rain ? `<div class="raindrops"></div>` : ""}
+    ${weatherFx(kind)}
     ${reso && !away ? effectHTML(reso) : ""}
   </section>
   ${trip ? quizBanner(away) : ""}
@@ -170,6 +169,7 @@ function renderIsland(v) {
   $("#statusBtn").onclick = openStatus;
   $("#closetCount").onclick = () => openWardrobe("self");
   $("#energyBtn").onclick = openTravel;
+  $("#wxChip").onclick = openWeather;
   $("#awaySign")?.addEventListener("click", openTravel);
   $("#pcBanner")?.addEventListener("click", () => openPostcard(trip));
   $("#quizBanner")?.addEventListener("click", openQuiz);
@@ -188,6 +188,42 @@ function renderIsland(v) {
       s.querySelector("[data-ok]").onclick = () => { close(); act(async () => { const id = await api.addSnap(blob, s.querySelector("#cap").value.trim()); await queueOriginal("snap", id, original); }, original ? "隨拍送出了，原圖備份中 ☁️" : "隨拍送出了"); };
     });
   };
+}
+
+// ---------- 小島天氣（依台灣城市即時天氣）----------
+const wxCity = () => (api.mode === "demo" ? (() => { try { return localStorage.getItem("ci_wx_city"); } catch { return null; } })() : state.settings?.weather_city) || "台北";
+const isTyping = () => document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
+async function updateWeather(force) {
+  const w = await getWeather(wxCity());
+  const changed = JSON.stringify(w) !== JSON.stringify(state.weather);
+  state.weather = w;
+  if ((changed || force) && tab === "island" && !isTyping()) render();
+}
+setInterval(() => { if (state.couple && tab === "island" && !isTyping()) { render(); updateWeather(); } }, 10 * 60e3);
+function weatherFx(kind) {
+  if (kind === "rain") return `<div class="raindrops"></div>`;
+  if (kind === "storm") return `<div class="raindrops heavy"></div><div class="flash"></div>`;
+  if (kind === "fog") return `<div class="fogband"></div><div class="fogband b2"></div>`;
+  if (kind === "snow") return `<div class="snowfall"></div>`;
+  return "";
+}
+function openWeather() {
+  const cur = wxCity(), w = state.weather;
+  sheet(`<h3>🌦️ 小島的天氣</h3>
+    <p class="muted small">小島的天空會跟著日出日落變成清晨、白天、黃昏、夜晚，天氣跟著你們選的城市即時變化（每 20 分鐘更新）。${api.mode === "demo" ? "" : "兩個人共用同一個城市。"}</p>
+    ${w ? `<p>${wxIcon(w, phaseOf(w))} ${esc(w.city)}現在 ${esc((WX[w.kind] || WX.clear).label)}・${w.temp}°C・日出 ${esc(w.sunrise)}・日落 ${esc(w.sunset)}</p>` : `<p class="muted">暫時拿不到天氣資料，先顯示晴天。</p>`}
+    <div class="city-grid">${Object.keys(CITIES).map((c) => `<button class="schip ${c === cur ? "on" : ""}" data-city="${c}">${c}</button>`).join("")}</div>
+    <button class="btn wide" data-x>好</button>`, (s, close) => {
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelectorAll("[data-city]").forEach((b) => b.onclick = async () => {
+      const c = b.dataset.city; close();
+      try {
+        if (api.mode === "demo") { try { localStorage.setItem("ci_wx_city", c); } catch {} } else { await api.saveCity(c); state.settings = { ...(state.settings || {}), weather_city: c }; }
+        toast(`小島的天氣改成跟著 ${c}`);
+        await updateWeather(true);
+      } catch (e) { toast("出了點問題：" + e.message); }
+    });
+  });
 }
 
 // ---------- 島民旅行 ----------
@@ -665,6 +701,7 @@ function normalize(st) {
 async function refresh() {
   state = normalize(await api.load());
   setDrive(state.settings);
+  updateWeather();
   if (driveOn()) flushDrive();
   // 正在日記或生活頁打字時，對方那邊的即時更新不要把畫面洗掉
   const typing = tab !== "island" && document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");

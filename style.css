@@ -342,7 +342,7 @@ h3 .pill { vertical-align: middle; font-size: 12px; margin-left: 6px; }
 .away-sign { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); width: 62%; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--ink); }
 .away-sign svg { width: 60%; } .away-sign b { font-size: 15px; } .away-sign small { color: var(--muted); }
 .scene.has-mail .mailbox { animation: mailGlow 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
-@keyframes mailGlow { 0%, 100% { transform: translate(26px, 200px) scale(1); } 50% { transform: translate(26px, 200px) scale(1.12); } }
+@keyframes mailGlow { 0%, 100% { transform: translate(30px, 190px) scale(1); } 50% { transform: translate(30px, 190px) scale(1.12); } }
 .postcard-banner { display: block; margin: 10px 16px 0; width: calc(100% - 32px); border: 1px dashed var(--terra); background: #F8ECE7; color: var(--terra); border-radius: 16px; padding: 12px; font-size: 15px; animation: pulseIn 1.6s ease-in-out infinite; }
 @keyframes pulseIn { 0%, 100% { opacity: 1; } 50% { opacity: .75; } }
 .energy-bar { height: 12px; border-radius: 999px; background: #F1E9DD; overflow: hidden; margin: 6px 0 12px; }
@@ -382,3 +382,21 @@ a.btn { text-decoration: none; }
 .recap { background: #F7F2E9; border-radius: 14px; padding: 10px 12px; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .recap div { display: flex; flex-direction: column; } .recap span { color: var(--muted); }
 .recap-sum { margin: 2px 0 0; color: var(--terra); font-weight: 700; }
+
+/* ===================== 2.5：小島天氣與日夜 ===================== */
+.wx-chip { position: absolute; top: 10px; left: 10px; z-index: 3; border: 0; border-radius: 999px; padding: 5px 11px; font-size: 13px; background: rgba(255,253,249,.88); color: var(--ink); box-shadow: 0 1px 0 rgba(0,0,0,.05); }
+.scene.ph-night .tag { background: rgba(255,253,249,.75); }
+.twinkle { animation: twinkle 3s ease-in-out infinite; }
+@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.raindrops.heavy { animation-duration: .35s; opacity: .9; }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: flash 7s linear infinite; }
+@keyframes flash { 0%, 91%, 95%, 100% { opacity: 0; } 92% { opacity: .55; } 93% { opacity: .1; } 94% { opacity: .4; } }
+.fogband { position: absolute; left: -20%; right: -20%; top: 34%; height: 22%; background: rgba(255,255,255,.55); border-radius: 50%; filter: blur(14px); pointer-events: none; animation: fogdrift 16s ease-in-out infinite alternate; }
+.fogband.b2 { top: 58%; height: 18%; animation-duration: 22s; opacity: .8; }
+@keyframes fogdrift { from { transform: translateX(-8%); } to { transform: translateX(8%); } }
+.snowfall { position: absolute; inset: -40px 0 0; pointer-events: none; background-image: radial-gradient(circle, #fff 1.6px, transparent 2px), radial-gradient(circle, rgba(255,255,255,.8) 1.2px, transparent 1.6px);
+  background-size: 46px 46px, 31px 31px; background-position: 0 0, 15px 20px; animation: snow 6s linear infinite; }
+@keyframes snow { to { background-position: 10px 46px, 5px 51px; } }
+.city-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.city-grid .schip { border: 1.5px solid transparent; background: #F1E9DD; border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+.city-grid .schip.on { border-color: var(--terra); background: #F8ECE7; }
