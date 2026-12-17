@@ -54,10 +54,61 @@ export const DESTS = [
       <path d="M226 106 L232 40 H248 L254 106 Z" fill="#FBF7F0" ${L}/><path d="M229 74 H251 L252 86 H228 Z M231 52 H249 L250 62 H230 Z" fill="#D9776B"/><rect x="230" y="30" width="20" height="10" rx="2" fill="#F6E2A4" ${L}/>
       <path d="M100 124 l20 0 l-4 8 h-12 z" fill="#C87A68" ${L}/><path d="M110 124 v-14 l8 10 z" fill="#FBF7F0" ${L}/>${dock}`,
     msg: (a, b) => `${a}和${b}在燈塔下等船回港，海風把帽子吹得好遠。` },
+  { key: "forest", name: "森林秘境", sky: ["#DCE8D6", "#F4F1E6"],
+    art: () => `<path d="M0 120 Q150 108 300 122 V180 H0 Z" fill="#9DB77E"/>${[[24, 124, 1.2, "#6E8A5A"], [62, 118, 1.5, "#7E9A72"], [228, 120, 1.4, "#6E8A5A"], [270, 126, 1.2, "#7E9A72"], [150, 108, 0.9, "#8AA86F"]].map(([x, y, sc, c]) => pine(x, y, sc, c)).join("")}
+      ${[[110, 150], [196, 156], [40, 160]].map(([x, y]) => `<path d="M${x - 7} ${y} q7 -12 14 0 z" fill="#D9776B" ${L}/><rect x="${x - 2}" y="${y}" width="4" height="6" fill="#FBF7F0"/>`).join("")}
+      ${[[120, 60], [180, 48], [90, 40]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4" fill="#F6E2A4"/>`).join("")}`,
+    msg: (a, b) => `${a}和${b}在森林裡跟著螢火蟲走，找到一圈會發光的小蘑菇。` },
+  { key: "desert", name: "沙漠綠洲", sky: ["#F6E3C6", "#FBF3E6"],
+    art: () => `<circle cx="240" cy="44" r="20" fill="#F2C46E"/><path d="M0 120 Q70 96 140 116 T300 110 V180 H0 Z" fill="#EBC98F"/><path d="M0 146 Q150 128 300 148 V180 H0 Z" fill="#E2B878"/>
+      <ellipse cx="72" cy="128" rx="34" ry="7" fill="#9DC0CF" ${L}/><path d="M60 126 L58 92" stroke="#A67654" stroke-width="3"/><path d="M58 92 q-14 -2 -18 6 M58 92 q12 -8 20 0 M58 92 q-4 -12 4 -16" stroke="#7E9A72" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M252 132 v-22 a6 6 0 0 1 12 0 v22 M246 118 h-6 v-8 M270 114 h6 v-8" stroke="#7E9A72" stroke-width="5" fill="none" stroke-linecap="round"/>`,
+    msg: (a, b) => `${a}和${b}騎著駱駝找到一片小綠洲，喝到旅途中最甜的一口水。` },
 ];
 export const DEST = Object.fromEntries(DESTS.map((d) => [d.key, d]));
 
 // 一張明信片：插畫＋兩位島民＋文案
+// ---------- 旅途小挑戰：兩人各自選，選擇決定目的地 ----------
+const ALL = () => DESTS.map((d) => d.key);
+export const CHALLENGES = [
+  { q: "島民走到路口，要往哪邊？", opts: [{ icon: "🌲", label: "走進森林小徑", dests: ["forest", "lake", "maple"] }, { icon: "🏜️", label: "往沙漠方向", dests: ["desert", "stars"] }] },
+  { q: "這趟想去山上還是海邊？", opts: [{ icon: "⛰️", label: "山上", dests: ["snow", "tea", "sakura"] }, { icon: "🌊", label: "海邊", dests: ["sea", "lighthouse"] }] },
+  { q: "想去熱鬧的地方，還是安靜一點？", opts: [{ icon: "🏮", label: "熱鬧的小鎮", dests: ["lantern", "sea", "lighthouse"] }, { icon: "🌻", label: "安靜的鄉間", dests: ["sunflower", "tea", "lake"] }] },
+  { q: "什麼時候出發？", opts: [{ icon: "☀️", label: "一早就出發", dests: ["sunflower", "sakura", "sea", "tea", "forest"] }, { icon: "🌙", label: "等晚上再走", dests: ["stars", "lantern"] }] },
+  { q: "想去涼一點，還是暖一點的地方？", opts: [{ icon: "❄️", label: "涼涼的", dests: ["snow", "maple", "lake"] }, { icon: "🌞", label: "暖暖的", dests: ["sunflower", "sea", "desert"] }] },
+  { q: "路上帶什麼點心？", opts: [{ icon: "🍙", label: "飯糰" }, { icon: "🍡", label: "三色糰子" }] },
+  { q: "遇到岔路了…", opts: [{ icon: "🦋", label: "跟著蝴蝶走" }, { icon: "💧", label: "跟著小溪走" }] },
+  { q: "今晚住哪裡？", opts: [{ icon: "⛺", label: "星空帳篷" }, { icon: "🏠", label: "溫暖小木屋" }] },
+  { q: "突然下雨了！", opts: [{ icon: "☔", label: "躲雨等雨停" }, { icon: "🌧️", label: "穿雨衣繼續走" }] },
+  { q: "紀念品要帶什麼？", opts: [{ icon: "🎁", label: "送給彼此的小禮物" }, { icon: "🏝️", label: "放在小島上的擺飾" }] },
+];
+const DIRECTION = [0, 1, 2, 3, 4], FLAVOR = [5, 6, 7, 8, 9];
+const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+// 一趟旅行 1～2 題：一題決定方向，一半機率再加一題默契題
+export const pickChallenges = () => (Math.random() < 0.5 ? [pickOne(DIRECTION)] : [pickOne(DIRECTION), pickOne(FLAVOR)]);
+const hash = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+// 依兩人的選擇算出目的地、默契與回饋（每題一樣 +2，全部一樣再 +1，最多 5）
+export function resolveTrip(trip, answers) {
+  const ids = trip.challenges || [];
+  let pool = null, same = 0;
+  const recap = ids.map((cid, pos) => {
+    const c = CHALLENGES[cid]; if (!c) return null;
+    const m = answers.find((a) => a.idx === pos && a.mine), t = answers.find((a) => a.idx === pos && !a.mine);
+    const both = m && t, match = both && m.choice === t.choice;
+    if (match) same++;
+    if (c.opts[0].dests) {
+      const picked = both ? (match ? c.opts[m.choice].dests : [...c.opts[0].dests, ...c.opts[1].dests]) : m ? c.opts[m.choice].dests : t ? c.opts[t.choice].dests : null;
+      if (picked) pool = pool ? pool.filter((d) => picked.includes(d)) : picked;
+    }
+    return { q: c.q, mine: m && c.opts[m.choice], theirs: t && c.opts[t.choice], match };
+  }).filter(Boolean);
+  if (!pool || !pool.length) pool = ALL();
+  const dest = pool[hash(trip.id) % pool.length];
+  const bonus = Math.min(5, same * 2 + (ids.length && same === ids.length ? 1 : 0));
+  return { dest, bonus, recap, same, total: ids.length };
+}
+
 let pcSeq = 0;
 export function postcardHTML(destKey, islanders, dateText, esc) {
   const d = DEST[destKey] || DESTS[0], id = `pc${++pcSeq}`;

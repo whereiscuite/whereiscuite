@@ -365,3 +365,20 @@ img.ph { cursor: zoom-in; }
 .viewer img { width: 100%; border-radius: 14px; display: block; background: #F1E9DD; }
 .drive-card input { font-size: 13px; }
 a.btn { text-decoration: none; }
+
+/* ===================== 2.4：旅途小挑戰 ===================== */
+.away-wrap { position: absolute; left: 50%; bottom: 10%; transform: translateX(-50%); width: 86%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.away-wrap .away-sign { position: static; transform: none; width: 70%; }
+.away-status { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.astatus { border: 0; background: #FFFDF9; border-radius: 999px; padding: 5px 12px; font-size: 13px; box-shadow: var(--shadow); display: inline-flex; gap: 6px; align-items: center; color: var(--ink); }
+.astatus b { color: var(--muted); font-weight: 500; font-size: 12px; } .astatus.empty { color: var(--muted); }
+.quiz-banner { display: block; margin: 10px 16px 0; width: calc(100% - 32px); border: 1px dashed var(--matcha); background: #EEF1EA; color: #5E7356; border-radius: 16px; padding: 12px; font-size: 15px; }
+.quiz-banner.done { border-style: solid; background: #F7F2E9; color: var(--ink); }
+.quiz-q { background: #F7F2E9; border-radius: 16px; padding: 12px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.quiz-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.quiz-opt { border: 1.5px solid var(--line); background: #FFFDF9; border-radius: 14px; padding: 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 14px; color: var(--ink); }
+.quiz-opt span { font-size: 28px; } .quiz-opt:active { border-color: var(--terra); }
+.quiz-res { display: flex; flex-direction: column; gap: 2px; font-size: 14px; } .quiz-res em { font-style: normal; color: var(--terra); font-size: 13px; }
+.recap { background: #F7F2E9; border-radius: 14px; padding: 10px 12px; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.recap div { display: flex; flex-direction: column; } .recap span { color: var(--muted); }
+.recap-sum { margin: 2px 0 0; color: var(--terra); font-weight: 700; }

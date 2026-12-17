@@ -6,7 +6,7 @@ import { ACCESSORIES, ITEM, SLOT_TABS, THEME_TABS, WISH_CATEGORIES, MOOD_PRESETS
 import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
 import { taipeiDateStr } from "./questions.js";
 import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar } from "./pages2.js";
-import { DESTS, DEST, postcardHTML } from "./travel.js";
+import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip } from "./travel.js";
 import { setDrive, driveOn, drivePing, driveUpload, driveGet, enqueueOriginal, flushOriginals } from "./drive.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -147,7 +147,8 @@ function renderIsland(v) {
   </header>
   <section class="scene ${rain ? "rain" : ""} ${back ? "has-mail" : ""}">
     ${sceneSVG({ night, rain })}
-    ${away ? `<button class="away-sign" id="awaySign">${SIGN_SVG}<b>🧳 ${names} 去旅行了</b><small>${etaText(trip.returns_at)}</small></button>` : `${theirI ? `<button class="islander partner" id="partnerI">${bubble(theirS, "them")}
+    ${away ? `<div class="away-wrap"><div class="away-status">${awayChip(mineI.name, myS, true)}${theirI ? awayChip(theirI.name, theirS, false) : ""}</div>
+      <button class="away-sign" id="awaySign">${SIGN_SVG}<b>🧳 ${names} 去旅行了</b><small>${etaText(trip.returns_at)}</small></button></div>` : `${theirI ? `<button class="islander partner" id="partnerI">${bubble(theirS, "them")}
         ${avatarSVG(theirI.species, theirI.variant, theirI.outfit, moodOf(state.partner.id), { withScene: false })}
         <span class="tag">${esc(theirI.name)}</span></button>`
       : `<div class="islander partner waiting"><div class="bubble">等另一半登島中…</div></div>`}
@@ -157,6 +158,7 @@ function renderIsland(v) {
     ${rain ? `<div class="raindrops"></div>` : ""}
     ${reso && !away ? effectHTML(reso) : ""}
   </section>
+  ${trip ? quizBanner(away) : ""}
   ${back ? `<button class="postcard-banner" id="pcBanner">📮 明信片寄到了！點開看看</button>` : ""}
   <div class="island-actions">
     <button class="btn" id="statusBtn">${myS ? esc(myS.emoji) + " 換狀態" : "🙂 狀態"}</button>
@@ -170,6 +172,8 @@ function renderIsland(v) {
   $("#energyBtn").onclick = openTravel;
   $("#awaySign")?.addEventListener("click", openTravel);
   $("#pcBanner")?.addEventListener("click", () => openPostcard(trip));
+  $("#quizBanner")?.addEventListener("click", openQuiz);
+  $("#myStatusChip")?.addEventListener("click", openStatus);
   $("#pokeBtn").onclick = doPoke;
   $("#myI")?.addEventListener("click", () => openWardrobe("self"));
   $("#partnerI")?.addEventListener("click", () => openWardrobe("partner"));
@@ -198,7 +202,7 @@ const couplePair = () => [islanderOf(state.me.id), state.partner && islanderOf(s
 function openTravel() {
   const trip = state.trip, e = state.energy ?? 0;
   if (trip && Date.parse(trip.returns_at) > Date.now())
-    return sheet(`<h3>🧳 旅行中</h3><p>島民出門去了，目的地是秘密，回來時會寄明信片。</p><p class="muted">${etaText(trip.returns_at)}</p><button class="btn wide" data-x>好</button>`, (s, close) => s.querySelector("[data-x]").onclick = close);
+    return sheet(`<h3>🧳 旅行中</h3><p>島民出門去了，最後會去哪裡，要看你們在路上的小選擇。回來時會寄明信片。</p><p class="muted">${etaText(trip.returns_at)}</p><button class="btn wide" data-x>好</button>`, (s, close) => s.querySelector("[data-x]").onclick = close);
   if (trip) return openPostcard(trip);
   const ok = e >= 10;
   sheet(`<h3>🍃 旅行能量 ${e}</h3>
@@ -209,23 +213,59 @@ function openTravel() {
     s.querySelector("[data-x]").onclick = close;
     s.querySelector("[data-go]").onclick = () => {
       close();
-      const d = DESTS[Math.floor(Math.random() * DESTS.length)];
       const pool = ACCESSORIES.filter((i) => !isUnlocked(i.id, state.unlocks) && i.unlock.type !== "default");
       const souvenir = pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null;
-      act(() => api.startTrip(d.key, souvenir), api.mode === "demo" ? "🧳 出發了！示範模式 1 分鐘後就會回來" : "🧳 兩位島民出發了！大約半天後寄明信片回來");
+      act(() => api.startTrip("?", souvenir, pickChallenges()), api.mode === "demo" ? "🧳 出發了！路上有小選擇等你們決定（示範模式 2 分鐘後回來）" : "🧳 兩位島民出發了！路上有小選擇等你們決定");
     };
   });
 }
 async function openPostcard(trip) {
   try {
-    const t = await api.openTrip(trip.id);
+    const r = resolveTrip(trip, state.tripAnswers || []);
+    const t = await api.openTrip(trip.id, r.dest, r.bonus);
     const fresh = t.souvenir && ITEM[t.souvenir] && !isUnlocked(t.souvenir, state.unlocks) ? [{ item_id: t.souvenir, source: "trip", memory_tag: `${taipeiDateStr()} ${DEST[t.dest]?.name || "旅行"}帶回來的紀念品` }] : [];
     if (fresh.length) await api.unlock(fresh);
     sheet(`<h3>📮 一張明信片寄到了</h3>${postcardHTML(t.dest, couplePair(), taipeiDateStr(), esc)}
+      ${r.recap.length ? `<div class="recap">${r.recap.map((x) => `<div><b>${esc(x.q)}</b><span>你 ${x.mine ? esc(x.mine.icon + " " + x.mine.label) : "沒選"}・${esc(pname())} ${x.theirs ? esc(x.theirs.icon + " " + x.theirs.label) : "沒選"}${x.match ? " 💞" : ""}</span></div>`).join("")}
+        <p class="recap-sum">默契 ${r.same}/${r.total}${r.bonus ? `・旅行能量回饋 +${r.bonus} 🍃` : ""}</p></div>` : ""}
       ${t.souvenir && ITEM[t.souvenir] ? `<div class="souvenir"><span class="tthumb">${itemThumb(t.souvenir)}</span><span>帶回來的紀念品：<b>${esc(ITEM[t.souvenir].name)}</b><br><span class="muted small">${fresh.length ? "已經放進衣櫃了" : "衣櫃裡已經有了"}</span></span></div>` : ""}
       <p class="muted small">明信片收進「回憶」了。</p><button class="btn primary wide" data-x>收好 💌</button>`, (s, close) => s.querySelector("[data-x]").onclick = close);
     await refresh();
   } catch (e) { toast(e.message); }
+}
+
+const awayChip = (name, st, mine) => `<${mine ? 'button id="myStatusChip"' : "div"} class="astatus ${st ? "" : "empty"}"><b>${esc(name)}</b>${st ? `${esc(st.emoji)} ${esc(st.text)}` : mine ? "設定狀態" : "還沒設定狀態"}</${mine ? "button" : "div"}>`;
+// ---------- 旅途小挑戰 ----------
+function tripQuiz() {
+  const t = state.trip; if (!t) return null;
+  const ans = state.tripAnswers || [];
+  const items = (t.challenges || []).map((cid, pos) => ({ pos, c: CHALLENGES[cid], mine: ans.find((a) => a.idx === pos && a.mine), theirs: ans.find((a) => a.idx === pos && !a.mine) })).filter((x) => x.c);
+  return { items, open: items.filter((x) => !x.mine).length };
+}
+function quizBanner(away) {
+  const q = tripQuiz(); if (!q || !q.items.length) return "";
+  if (q.open) return `<button class="quiz-banner" id="quizBanner">🧭 旅途中有 ${q.open} 個小選擇等你決定${away ? "" : "（拆明信片前還能選）"}</button>`;
+  const done = q.items.filter((x) => x.theirs);
+  const same = done.filter((x) => x.mine.choice === x.theirs.choice).length;
+  return `<button class="quiz-banner done" id="quizBanner">${done.length < q.items.length ? `🧭 你選好了，等 ${esc(pname())} 選…` : `🧭 旅途小選擇：默契 ${same}/${q.items.length} ${same === q.items.length ? "💞" : ""}`}</button>`;
+}
+function openQuiz() {
+  const q = tripQuiz(); if (!q) return;
+  const t = state.trip;
+  sheet(`<h3>🧭 旅途小挑戰</h3><p class="muted small">兩個人各自選，選完才會看到對方選了什麼。你們的選擇會決定島民最後去了哪裡，選得一樣還會回饋旅行能量。</p>
+    ${q.items.map((x) => `<div class="quiz-q"><b>${esc(x.c.q)}</b>
+      ${x.mine ? `<div class="quiz-res"><span>你：${esc(x.c.opts[x.mine.choice].icon)} ${esc(x.c.opts[x.mine.choice].label)}</span>
+          <span>${esc(pname())}：${x.theirs ? `${esc(x.c.opts[x.theirs.choice].icon)} ${esc(x.c.opts[x.theirs.choice].label)}` : "還在想…"}</span>
+          ${x.theirs ? `<em>${x.theirs.choice === x.mine.choice ? "一樣！默契 +1 💞" : "不一樣，島民只好兩邊都逛逛"}</em>` : ""}</div>`
+        : `<div class="quiz-opts">${x.c.opts.map((o, i) => `<button class="quiz-opt" data-pos="${x.pos}" data-ch="${i}"><span>${esc(o.icon)}</span>${esc(o.label)}</button>`).join("")}</div>`}
+    </div>`).join("")}
+    <button class="btn wide" data-x>好</button>`, (s, close) => {
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelectorAll(".quiz-opt").forEach((b) => b.onclick = async () => {
+      try { await api.answerTrip(t.id, Number(b.dataset.pos), Number(b.dataset.ch)); close(); await refresh(); openQuiz(); }
+      catch (e) { toast("出了點問題：" + e.message); }
+    });
+  });
 }
 
 // ---------- 一起戳戳 ----------
@@ -495,7 +535,7 @@ async function renderMemories(v) {
 async function drawTimeline(box) {
   const items = await api.memories(), pn = esc(pname());
   box.className = "timeline";
-  box.innerHTML = items.length ? items.map((it) => it.type === "diary" ? diaryMemoryHTML(it, ctx) : it.type === "postcard" ? `<article class="card mem"><time>${esc(tpDate(it.at))}・📮 旅行明信片</time>${postcardHTML(it.dest, couplePair(), tpDate(it.at), esc)}${it.souvenir && ITEM[it.souvenir] ? `<p class="muted small">帶回來的紀念品：${esc(ITEM[it.souvenir].name)}</p>` : ""}</article>` : it.type === "qa" ? `
+  box.innerHTML = items.length ? items.map((it) => it.type === "diary" ? diaryMemoryHTML(it, ctx) : it.type === "postcard" ? `<article class="card mem"><time>${esc(tpDate(it.at))}・📮 旅行明信片</time>${postcardHTML(it.dest, couplePair(), tpDate(it.at), esc)}${it.souvenir && ITEM[it.souvenir] ? `<p class="muted small">帶回來的紀念品：${esc(ITEM[it.souvenir].name)}</p>` : ""}${it.bonus ? `<p class="muted small">旅途默契回饋 +${it.bonus} 🍃</p>` : ""}</article>` : it.type === "qa" ? `
     <article class="card mem"><time>${esc(String(it.at).slice(0, 10))}</time><div class="qtext small-q">${esc(it.question)}</div>
       <p><b>你：</b>${esc(it.mine)}</p>${it.theirs ? `<p><b>${pn}：</b>${esc(it.theirs)}</p>` : `<p class="muted">等待揭曉中…</p>`}</article>` : `
     <article class="card mem snap"><time>${esc(tpDate(it.at))}・${it.mine ? "你拍的" : pn + " 拍的"}</time>
