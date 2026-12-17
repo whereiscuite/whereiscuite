@@ -242,7 +242,8 @@ export function layerParts(sp, outfit = {}, mood = null) {
   const sid = ART_CHARACTERS[sp] ? sp : "cat";
   const k = (slot) => APP_ART[outfit[slot]] || null;
   const h = k("headwear"), ou = k("outfit"), p = k("prop"), b = k("base");
-  const back = b && BASES[b] ? BASES[b] : "";
+  // 帳篷縮小放到角色的外後方（小島上自己那側會鏡像到右邊），角色才不會擋住它
+  const back = !(b && BASES[b]) ? "" : b === "tent" ? `<g class="base-tent"><g transform="translate(-12 50) scale(.62)">${BASES[b]}</g></g>` : BASES[b];
   const char = [
     charBack(sid),
     ou ? outfitArt(ou) : "",

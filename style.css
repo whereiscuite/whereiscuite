@@ -416,3 +416,7 @@ a.btn { text-decoration: none; }
 .hug-anim.flip img { transform: scaleX(-1); }
 .hug-anim.out { opacity: 0; }
 @keyframes hugIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* 帳篷在角色外後方：右邊的島民（自己）鏡像到右側 */
+.islander .base-tent { transform: translateX(-30px); transform-origin: 100px 0; transform-box: view-box; }
+.islander.me .base-tent { transform: translateX(30px) scaleX(-1); }
