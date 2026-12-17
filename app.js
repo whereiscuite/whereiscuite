@@ -131,7 +131,7 @@ function shell() {
 function renderIsland(v) {
   const mineI = islanderOf(state.me.id), theirI = state.partner && islanderOf(state.partner.id);
   const myS = state.statuses[state.me.id], theirS = state.partner && state.statuses[state.partner.id];
-  const wx = state.weather || cachedWeather(wxCity()), phase = phaseOf(wx), kind = wx?.kind || "clear";
+  const skies = islandSkies(!!theirI), phase = skies.phase;
   const days = daysTogether(state.couple.anniversary);
   const bubble = (s, who) => s ? `<div class="bubble">${esc(s.emoji)} ${esc(s.text)}</div>` : `<div class="bubble empty">${who === "me" ? "設定狀態" : "…"}</div>`;
   const reso = theirI ? resonance(mineI.outfit, theirI.outfit) : null;
@@ -143,9 +143,8 @@ function renderIsland(v) {
     <div class="days">${days ? `在一起第 <b>${days}</b> 天` : `<span class="muted">到「我們」設定紀念日</span>`}</div>
     <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button></div>
   </header>
-  <section class="scene ph-${phase} wx-${kind} ${back ? "has-mail" : ""}">
-    ${sceneSVG({ phase, kind })}
-    <button class="wx-chip" id="wxChip">${wx ? `${wxIcon(wx, phase)} ${esc(wx.city)} ${wx.temp}°` : `🌤️ ${esc(wxCity())}`}</button>
+  <section class="scene ph-${phase} ${back ? "has-mail" : ""}">
+    ${skies.html}
     ${away ? `<div class="away-wrap"><div class="away-status">${awayChip(mineI.name, myS, true)}${theirI ? awayChip(theirI.name, theirS, false) : ""}</div>
       <button class="away-sign" id="awaySign">${SIGN_SVG}<b>🧳 ${names} 去旅行了</b><small>${etaText(trip.returns_at)}</small></button></div>` : `${theirI ? `<button class="islander partner" id="partnerI">${bubble(theirS, "them")}
         ${avatarSVG(theirI.species, theirI.variant, theirI.outfit, moodOf(state.partner.id), { withScene: false })}
@@ -154,7 +153,6 @@ function renderIsland(v) {
     <button class="islander me" id="myI">${bubble(myS, "me")}
       ${avatarSVG(mineI.species, mineI.variant, mineI.outfit, moodOf(state.me.id), { withScene: false })}
       <span class="tag">${esc(mineI.name)}</span></button>`}
-    ${weatherFx(kind)}
     ${reso && !away ? effectHTML(reso) : ""}
   </section>
   ${trip ? quizBanner(away) : ""}
@@ -169,7 +167,8 @@ function renderIsland(v) {
   $("#statusBtn").onclick = openStatus;
   $("#closetCount").onclick = () => openWardrobe("self");
   $("#energyBtn").onclick = openTravel;
-  $("#wxChip").onclick = openWeather;
+  $("#wx-me").onclick = () => openWeather("me");
+  $("#wx-partner")?.addEventListener("click", () => openWeather("partner"));
   $("#awaySign")?.addEventListener("click", openTravel);
   $("#pcBanner")?.addEventListener("click", () => openPostcard(trip));
   $("#quizBanner")?.addEventListener("click", openQuiz);
@@ -190,12 +189,13 @@ function renderIsland(v) {
   };
 }
 
-// ---------- 小島天氣（依台灣城市即時天氣）----------
-const wxCity = () => (api.mode === "demo" ? (() => { try { return localStorage.getItem("ci_wx_city"); } catch { return null; } })() : state.settings?.weather_city) || "台北";
+// ---------- 小島天氣：左半邊跟著對方的城市、右半邊跟著你的城市 ----------
+const wxCity = (who = "me") => state.cities?.[who] || "台北";
 const isTyping = () => document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
+const wxOf = (who) => state.weather?.[who] || cachedWeather(wxCity(who));
 async function updateWeather(force) {
-  const w = await getWeather(wxCity());
-  const changed = JSON.stringify(w) !== JSON.stringify(state.weather);
+  const [me, partner] = await Promise.all([getWeather(wxCity("me")), getWeather(wxCity("partner"))]);
+  const w = { me, partner }, changed = JSON.stringify(w) !== JSON.stringify(state.weather);
   state.weather = w;
   if ((changed || force) && tab === "island" && !isTyping()) render();
 }
@@ -207,21 +207,34 @@ function weatherFx(kind) {
   if (kind === "snow") return `<div class="snowfall"></div>`;
   return "";
 }
-function openWeather() {
-  const cur = wxCity(), w = state.weather;
+// 兩半各畫一次：同一座島、各自的天空和天氣，中間柔和地接起來
+function islandSkies(hasPartner) {
+  const me = wxOf("me"), pt = hasPartner ? wxOf("partner") : me;
+  const pm = phaseOf(me), pp = phaseOf(pt), km = me?.kind || "clear", kp = pt?.kind || "clear";
+  const same = !hasPartner || (pm === pp && km === kp);
+  const chip = (who, w, ph, name) => `<button class="wx-chip ${who}" id="wx-${who}">${w ? `${wxIcon(w, ph)} ${esc(w.city)} ${w.temp}°` : `🌤️ ${esc(wxCity(who))}`}${hasPartner ? `<small>${esc(name)}</small>` : ""}</button>`;
+  const sky = same ? `${sceneSVG({ phase: pm, kind: km })}<div class="wxfx">${weatherFx(km)}</div>`
+    : `${sceneSVG({ phase: pp, kind: kp, side: "left" })}<div class="sky-right">${sceneSVG({ phase: pm, kind: km, side: "right", mailbox: false })}</div>
+       <div class="wxfx half-left">${weatherFx(kp)}</div><div class="wxfx half-right">${weatherFx(km)}</div>`;
+  return { html: sky + (hasPartner ? chip("partner", pt, pp, pname()) : "") + chip("me", me, pm, "你"), phase: pm };
+}
+function openWeather(who = "me") {
+  const w = wxOf(who), mine = who === "me";
+  const list = [["me", "你"], ...(state.partner ? [["partner", pname()]] : [])].map(([k, n]) => {
+    const x = wxOf(k);
+    return `<p>${k === "me" ? "右半邊" : "左半邊"}・${esc(n)}：${x ? `${wxIcon(x, phaseOf(x))} ${esc(x.city)} ${esc((WX[x.kind] || WX.clear).label)} ${x.temp}°C・日出 ${esc(x.sunrise)}・日落 ${esc(x.sunset)}` : `${esc(wxCity(k))}（暫時拿不到天氣，先顯示晴天）`}</p>`;
+  }).join("");
   sheet(`<h3>🌦️ 小島的天氣</h3>
-    <p class="muted small">小島的天空會跟著日出日落變成清晨、白天、黃昏、夜晚，天氣跟著你們選的城市即時變化（每 20 分鐘更新）。${api.mode === "demo" ? "" : "兩個人共用同一個城市。"}</p>
-    ${w ? `<p>${wxIcon(w, phaseOf(w))} ${esc(w.city)}現在 ${esc((WX[w.kind] || WX.clear).label)}・${w.temp}°C・日出 ${esc(w.sunrise)}・日落 ${esc(w.sunset)}</p>` : `<p class="muted">暫時拿不到天氣資料，先顯示晴天。</p>`}
-    <div class="city-grid">${Object.keys(CITIES).map((c) => `<button class="schip ${c === cur ? "on" : ""}" data-city="${c}">${c}</button>`).join("")}</div>
+    <p class="muted small">小島分成兩半：左邊是 ${esc(pname())} 那裡、右邊是你這裡。天空跟著各自城市的日出日落變成清晨、白天、黃昏、夜晚，天氣也即時跟著變（每 20 分鐘更新）。</p>
+    ${list}
+    <p class="small"><b>${mine ? "你在哪個城市？" : `${esc(pname())} 的城市要由 ${esc(pname())} 自己設定，下面改的是你的城市`}</b></p>
+    <div class="city-grid">${Object.keys(CITIES).map((c) => `<button class="schip ${c === wxCity("me") ? "on" : ""}" data-city="${c}">${c}</button>`).join("")}</div>
     <button class="btn wide" data-x>好</button>`, (s, close) => {
     s.querySelector("[data-x]").onclick = close;
     s.querySelectorAll("[data-city]").forEach((b) => b.onclick = async () => {
       const c = b.dataset.city; close();
-      try {
-        if (api.mode === "demo") { try { localStorage.setItem("ci_wx_city", c); } catch {} } else { await api.saveCity(c); state.settings = { ...(state.settings || {}), weather_city: c }; }
-        toast(`小島的天氣改成跟著 ${c}`);
-        await updateWeather(true);
-      } catch (e) { toast("出了點問題：" + e.message); }
+      try { await api.saveMyCity(c); state.cities = { ...(state.cities || {}), me: c }; toast(`你那半邊的天氣改成跟著 ${c}`); await updateWeather(true); }
+      catch (e) { toast("出了點問題：" + e.message); }
     });
   });
 }

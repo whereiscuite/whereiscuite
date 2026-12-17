@@ -92,6 +92,8 @@ function demoApi() {
   // 示範模式多送 20 點旅行能量，方便試玩
   const demoEnergy = () => 20 + db.answers.length + db.diary.length + db.notes.filter((n) => n.kind === "note").length + db.snaps.length
     + 3 * db.wishes.filter((w) => w.done_at).length - db.trips.reduce((a, t) => a + 10 - (t.bonus || 0), 0);
+  // 各自的城市（示範模式預設：小葵在台北、阿哲在高雄）
+  const demoCities = () => { const c = db.cities || { a: "台北", b: "高雄" }; return { me: c[me()] || "台北", partner: c[other()] || "台北" }; };
   // 旅途小挑戰：自己選了那一題，才看得到對方的選擇
   const demoTripAnswers = () => {
     const t = db.trips.find((x) => !x.opened_at); if (!t) return [];
@@ -112,7 +114,7 @@ function demoApi() {
         islanders: Object.values(db.islanders), statuses: db.statuses,
         unlocks: db.unlocks, qaPairs: pairs(),
         pokes: db.pokes.filter((p) => Date.now() - Date.parse(p.at) < 180e3).map((p) => ({ id: p.id, mine: p.from === me(), at: p.at })),
-        trip: db.trips.find((t) => !t.opened_at) || null, energy: demoEnergy(), settings: null, tripAnswers: demoTripAnswers(),
+        trip: db.trips.find((t) => !t.opened_at) || null, energy: demoEnergy(), settings: null, tripAnswers: demoTripAnswers(), cities: demoCities(),
         today: { id: dq.id, text: qText(dq.date), answered_count: ans.length, i_answered: !!mine, mine: mine?.body ?? null, theirs: mine && theirs ? theirs.body : null },
       };
     },
@@ -207,6 +209,7 @@ function demoApi() {
       save(); return e.id;
     },
     async setOriginal() {},
+    async saveMyCity(city) { db.cities ??= { a: "台北", b: "高雄" }; db.cities[me()] = city; save(); },
     async saveSettings() { throw new Error("示範模式不能連接雲端硬碟，正式版才可以"); },
     async myPhotosToTidy() { return []; },
     async addNote(entryId, body) { db.notes.push({ id: uid(), entry: entryId, author: me(), kind: "note", body, at: nowIso() }); save(); },
@@ -291,6 +294,10 @@ async function supabaseApi() {
         couple, islanders, statuses: Object.fromEntries(statusRows.map((s) => [s.user_id, s])),
         unlocks, qaPairs, today: today && { ...today, mine, theirs },
         pokes: pokes.map((p) => ({ id: p.id, mine: p.from_id === myId, at: p.created_at })), trip: trips[0] || null, energy: energy?.energy ?? 0, settings,
+        cities: await sb.from("user_cities").select("user_id, city").eq("couple_id", cid).then((r) => {
+          const rows = r.data || [], def = settings?.weather_city || "台北";
+          return { me: rows.find((x) => x.user_id === myId)?.city || def, partner: rows.find((x) => x.user_id !== myId)?.city || def };
+        }),
         tripAnswers: trips[0] ? must(await sb.from("trip_answers").select("idx, choice, user_id").eq("trip_id", trips[0].id)).map((a) => ({ idx: a.idx, choice: a.choice, mine: a.user_id === myId })) : [],
       };
     },
@@ -390,6 +397,7 @@ async function supabaseApi() {
       if (kind === "snap") must(await sb.from("snaps").update({ original_id: fileId }).eq("id", ref));
       else must(await sb.from("diary_entries").update({ photo_original_id: fileId }).eq("id", ref));
     },
+    async saveMyCity(city) { must(await sb.from("user_cities").upsert({ user_id: myId, couple_id: cid, city, updated_at: nowIso() })); },
     async saveCity(city) { must(await sb.from("app_settings").upsert({ couple_id: cid, weather_city: city, updated_at: nowIso() })); },
     async saveSettings(url, key) { must(await sb.from("app_settings").upsert({ couple_id: cid, drive_url: url, drive_key: key, updated_at: nowIso() })); },
     async myPhotosToTidy() {
@@ -437,7 +445,7 @@ async function supabaseApi() {
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
       ch.subscribe();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });

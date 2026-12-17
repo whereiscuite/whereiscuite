@@ -400,3 +400,11 @@ a.btn { text-decoration: none; }
 .city-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
 .city-grid .schip { border: 1.5px solid transparent; background: #F1E9DD; border-radius: 999px; padding: 6px 12px; font-size: 14px; }
 .city-grid .schip.on { border-color: var(--terra); background: #F8ECE7; }
+
+/* ===================== 2.6：左右各自的天空 ===================== */
+.sky-right { position: absolute; inset: 0; pointer-events: none; -webkit-mask-image: linear-gradient(to right, transparent 42%, #000 58%); mask-image: linear-gradient(to right, transparent 42%, #000 58%); }
+.wxfx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.wxfx.half-left { -webkit-mask-image: linear-gradient(to right, #000 42%, transparent 58%); mask-image: linear-gradient(to right, #000 42%, transparent 58%); }
+.wxfx.half-right { -webkit-mask-image: linear-gradient(to right, transparent 42%, #000 58%); mask-image: linear-gradient(to right, transparent 42%, #000 58%); }
+.wx-chip.me { left: auto; right: 10px; }
+.wx-chip small { margin-left: 4px; color: var(--muted); font-size: 11px; }
