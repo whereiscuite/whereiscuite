@@ -46,7 +46,7 @@ function charBack(sp) {
   if (sp === "bear") tail = `<circle cx="144" cy="164" r="8" fill="${c.fur}" ${o()}/>`;
   if (sp === "dog") tail = `<path d="M134 156 C156 152 164 132 156 116" stroke="${INK}" stroke-width="11" fill="none" stroke-linecap="round"/><path d="M134 156 C156 152 164 132 156 116" stroke="${c.ear}" stroke-width="6.6" fill="none" stroke-linecap="round"/>`;
   const body = `<path d="${BODY}" fill="${c.fur}" ${o()}/>` + shade("M128 120 C146 140 144 168 112 174 C134 164 140 142 128 120 Z", 0.06);
-  const belly = sp === "bear" || sp === "dog" ? `<ellipse cx="100" cy="152" rx="25" ry="18" fill="${c.light}" opacity=".9"/>` : sp === "cat" ? `<path d="M64 124 C60 140 66 156 78 160 C72 148 70 136 64 124 Z" fill="${c.patch}" opacity=".85"/>` : "";
+  const belly = sp === "bear" || sp === "dog" ? `<ellipse cx="100" cy="152" rx="25" ry="18" fill="${c.light}" opacity=".9"/>` : "";
   const wool = "";
   return `${tail}${fluff}${body}${belly}${wool}`;
 }
