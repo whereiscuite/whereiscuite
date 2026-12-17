@@ -107,6 +107,7 @@ function demoApi() {
     mode: "demo",
     async session() { return { id: me() }; },
     async myEmail() { return me() === "a" ? "xiaokui@example.com" : "azhe@example.com"; },
+    async notify() {}, async savePush() { throw new Error("示範模式不能開通知，正式版才可以"); }, async deletePush() {},
     async pendingEmail() { return ""; },
     async changeEmail() { throw new Error("示範模式不能換 Email，正式版才可以"); },
     async changePassword() { throw new Error("示範模式不能改密碼，正式版才可以"); },
@@ -265,6 +266,12 @@ async function supabaseApi() {
     },
     async signOut() { await sb.auth.signOut(); location.reload(); },
     async myEmail() { const { data } = await sb.auth.getUser(); return data.user?.email || ""; },
+    // ---- 推播通知 ----
+    async savePush(sub) {
+      must(await sb.from("push_subscriptions").upsert({ endpoint: sub.endpoint, user_id: myId, couple_id: cid, p256dh: sub.keys.p256dh, auth: sub.keys.auth }));
+    },
+    async deletePush(endpoint) { must(await sb.from("push_subscriptions").delete().eq("endpoint", endpoint)); },
+    async notify(type) { const { error } = await sb.functions.invoke("notify", { body: { type } }); if (error) throw error; },
     async pendingEmail() { const { data } = await sb.auth.getUser(); return data.user?.new_email || ""; },
     // 換 Email：Supabase 會寄確認信（預設寄到新舊兩個信箱），點完連結才會換成新的
     async changeEmail(email) {

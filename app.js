@@ -8,6 +8,7 @@ import { taipeiDateStr } from "./questions.js";
 import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar } from "./pages2.js";
 import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip } from "./travel.js";
 import { CITIES, WX, getWeather, cachedWeather, phaseOf, wxIcon } from "./weather.js";
+import { pushSupported, pushPermission, currentSub, enablePush, disablePush, wrapNotify } from "./push.js";
 import { setDrive, driveOn, drivePing, driveUpload, driveGet, enqueueOriginal, flushOriginals } from "./drive.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -325,6 +326,7 @@ async function doPoke() {
     navigator.vibrate?.(30);
     await refresh();
     if (!pokeHugged) document.querySelector(".islander.me")?.classList.add("poking");
+    api.notify(pokeHugged ? "hug" : "poke").catch(() => {});
     if (!pokeHugged) toast(`👉 戳了 ${pname()} 一下，15 秒內對方也戳你就會貼貼`);
   } catch (e) { toast("出了點問題：" + e.message); }
 }
@@ -637,6 +639,11 @@ function renderUs(v) {
   <div class="card"><b>配件回憶</b><p class="muted small">衣櫃收藏 ${unlockedCount()}/${ACCESSORIES.length}・兩人共用</p>
     ${tags.length ? `<ul class="tags">${tags.map((u) => `<li><span class="tthumb">${itemThumb(u.item_id)}</span><span><b>${esc(ITEM[u.item_id]?.name || u.item_id)}</b><br><span class="muted small">${esc(u.memory_tag)}</span></span></li>`).join("")}</ul>`
       : `<p class="muted small">一起完成每日一問、勾掉願望清單、或在節日打開小島，就會收到新配件。</p>`}</div>
+  <div class="card form notif-card"><b>🔔 手機通知</b>
+    <p class="muted small" id="pushInfo">${api.mode === "demo" ? "示範模式不能開通知，正式版才可以。" : "檢查中…"}</p>
+    <p class="muted small">開啟後，小島關著也會收到通知：對方戳你、回答今日一問、寫好日記、在日記留言、換了狀態、送島民出門旅行、選好旅途小選擇，還有明信片寄到的時候。兩支手機要各自開啟。</p>
+    ${api.mode === "demo" ? "" : `<div class="row" style="margin:0"><button class="btn primary" id="pushOn">開啟通知</button><button class="btn" id="pushTest">傳一則測試</button></div><button class="btn ghost hidden" id="pushOff">關閉這支手機的通知</button>`}
+  </div>
   <div class="card form drive-card"><b>☁️ 照片原圖備份到 Google 雲端硬碟</b>
     <p class="muted small">${driveOn() ? "已連接：新照片的原圖會自動存進雲端硬碟，小島裡只放小預覽圖。" : "還沒設定：照片目前全部存在 Supabase。照著設定說明部署 Apps Script，把網址和密鑰貼在這裡（兩個人只要一個人設定）。"}</p>
     <label>Apps Script 網址<input class="input" id="durl" value="${esc(state.settings?.drive_url || "")}" placeholder="https://script.google.com/macros/s/…/exec"></label>
@@ -662,6 +669,23 @@ function renderUs(v) {
     <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>清空</button></div>`,
     (s, close) => { s.querySelector("[data-x]").onclick = close; s.querySelector("[data-ok]").onclick = () => api.reset(); }));
   $("#out")?.addEventListener("click", () => api.signOut());
+  if ($("#pushOn")) {
+    const showPush = async () => {
+      const info = $("#pushInfo"); if (!info) return;
+      if (!pushSupported()) { info.textContent = "這個瀏覽器不支援通知：請用 Android 的 Chrome 打開，最好先「加到主畫面」。"; $("#pushOn").disabled = true; return; }
+      const sub = await currentSub().catch(() => null), perm = pushPermission();
+      info.textContent = sub && perm === "granted" ? "✓ 這支手機已開啟通知" : perm === "denied" ? "通知被封鎖了：到 Chrome 的網站設定把「通知」改成允許，再按一次開啟。" : "這支手機還沒開啟通知";
+      $("#pushOn").textContent = sub ? "重新連接通知" : "開啟通知";
+      $("#pushOff").classList.toggle("hidden", !sub);
+    };
+    showPush();
+    $("#pushOn").onclick = async () => { try { await enablePush(api); toast("🔔 通知開好了，按「傳一則測試」試試看"); } catch (e) { toast(e.message, 5000); } showPush(); };
+    $("#pushTest").onclick = async () => {
+      if (!(await currentSub().catch(() => null))) return toast("先按「開啟通知」");
+      try { await api.notify("test"); toast("測試通知送出了，幾秒內手機上方會跳出來"); } catch (e) { toast("送不出去：" + (e.message || e) + "（檢查 Edge Function 是否設定好）", 6000); }
+    };
+    $("#pushOff").onclick = async () => { try { await disablePush(api); toast("這支手機不會再收到通知了"); } catch (e) { toast(e.message); } showPush(); };
+  }
   if ($("#curEmail")) {
     api.myEmail().then((e) => { const x = $("#curEmail"); if (x) x.textContent = e; });
     api.pendingEmail().then((e) => { const x = $("#pendEmail"); if (x && e) x.textContent = `等待確認中：${e}（到信箱點確認連結後才會換成這個）`; });
@@ -754,7 +778,7 @@ async function refresh() {
 }
 async function boot() {
   try {
-    api ??= await createApi();
+    api ??= wrapNotify(await createApi());
     document.body.classList.toggle("demo", api.mode === "demo");
     const user = await api.session();
     if (!user) return renderAuth();
