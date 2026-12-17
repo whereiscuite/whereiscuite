@@ -408,3 +408,11 @@ a.btn { text-decoration: none; }
 .wxfx.half-right { -webkit-mask-image: linear-gradient(to right, transparent 42%, #000 58%); mask-image: linear-gradient(to right, transparent 42%, #000 58%); }
 .wx-chip.me { left: auto; right: 10px; }
 .wx-chip small { margin-left: 4px; color: var(--muted); font-size: 11px; }
+
+/* 貼貼動畫（依角色組合） */
+.scene.hugging .islander, .scene.hugging .reso-caption, .scene.hugging .fx { opacity: 0; transition: opacity .3s; pointer-events: none; }
+.hug-anim { position: absolute; left: 0; right: 0; bottom: 3%; pointer-events: none; z-index: 4; animation: hugIn .3s ease-out both; transition: opacity .5s; }
+.hug-anim img { display: block; width: 100%; height: auto; }
+.hug-anim.flip img { transform: scaleX(-1); }
+.hug-anim.out { opacity: 0; }
+@keyframes hugIn { from { opacity: 0; } to { opacity: 1; } }

@@ -342,17 +342,63 @@ function handlePokes() {
     mark(kH, mine.id + theirs.id); mark(kP, theirs.id); pokeHugged = true;
     if (tab !== "island") return toast(`🫶 你和 ${pname()} 同時戳了對方，貼貼！`);
     const sc = document.querySelector(".scene");
-    sc?.classList.add("hug");
-    sc?.insertAdjacentHTML("beforeend", `<div class="hug-hearts">${Array.from({ length: 7 }, (_, i) => `<span style="--i:${i}">${HEART}</span>`).join("")}</div>`);
+    if (sc) playHug(sc);
     navigator.vibrate?.([60, 40, 60]);
     toast(`🫶 你和 ${pname()} 同時戳了對方，貼貼！`);
-    setTimeout(() => { sc?.classList.remove("hug"); sc?.querySelector(".hug-hearts")?.remove(); }, 3200);
   } else if (theirs && seen(kP) !== theirs.id && Date.now() - Date.parse(theirs.at) < 120e3) {
     mark(kP, theirs.id);
     document.querySelector(".islander.partner")?.classList.add("wiggle");
     navigator.vibrate?.(80);
     toast(`👉 ${pname()} 戳了你一下，15 秒內戳回去就會貼貼`, 4000);
   }
+}
+
+// ---------- 貼貼動畫：依兩人的角色挑對應的動畫（左邊是對方、右邊是自己） ----------
+const HUG_SP = { rabbit: "bunny", cat: "cat", bear: "bear", dog: "dog" };
+const HUG_FILES = new Set(["bunny-bunny", "cat-bear", "cat-bunny", "cat-cat", "cat-dog", "dog-bear", "dog-bunny", "dog-dog", "bear-bear", "bear-bunny"]);
+function hugFile() {
+  if (!state.partner) return null;
+  const sp = (id) => HUG_SP[charOf(islanderOf(id)?.species).id];
+  const L = sp(state.partner.id), R = sp(state.me.id);
+  if (!L || !R) return null;
+  if (HUG_FILES.has(`${L}-${R}`)) return { src: `hug/${L}-${R}.webp`, flip: false };
+  if (HUG_FILES.has(`${R}-${L}`)) return { src: `hug/${R}-${L}.webp`, flip: true };
+  return null;
+}
+const hugBlobs = {};
+function hugBlob(src) {
+  return (hugBlobs[src] ??= fetch(src).then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status)))).catch((e) => { delete hugBlobs[src]; throw e; }));
+}
+function preloadHug() { const h = hugFile(); if (h) hugBlob(h.src).catch(() => {}); }
+async function playHug(sc) {
+  const h = hugFile();
+  let url = null;
+  try { if (h) url = URL.createObjectURL(await hugBlob(h.src)); } catch {}
+  sc = document.querySelector(".scene") || sc; // 等待下載時畫面可能已重畫
+  if (!url) { // 沒有對應動畫時，用原本的愛心效果
+    sc.classList.add("hug");
+    sc.insertAdjacentHTML("beforeend", `<div class="hug-hearts">${Array.from({ length: 7 }, (_, i) => `<span style="--i:${i}">${HEART}</span>`).join("")}</div>`);
+    setTimeout(() => { sc.classList.remove("hug"); sc.querySelector(".hug-hearts")?.remove(); }, 3200);
+    return;
+  }
+  hugEl?.remove();
+  const el = document.createElement("div");
+  el.className = "hug-anim" + (h.flip ? " flip" : "");
+  el.innerHTML = `<img alt="" src="${url}">`;
+  hugEl = el;
+  sc.classList.add("hugging"); sc.append(el);
+  setTimeout(() => el.classList.add("out"), 5000);
+  setTimeout(() => {
+    el.remove(); URL.revokeObjectURL(url);
+    if (hugEl === el) { hugEl = null; document.querySelector(".scene")?.classList.remove("hugging"); }
+  }, 5600);
+}
+let hugEl = null;
+// 播放途中畫面重畫（對方的即時更新）時，把動畫搬到新的場景裡繼續播
+function reattachHug() {
+  const sc = document.querySelector(".scene");
+  if (!hugEl || !sc || sc.contains(hugEl)) return;
+  sc.classList.add("hugging"); sc.append(hugEl);
 }
 
 // ---------- 照片：預覽圖放 Supabase、原圖備份到雲端硬碟 ----------
@@ -755,6 +801,7 @@ function render() {
   shell();
   const v = $("#view");
   ({ island: renderIsland, diary: (x) => renderDiary(x, ctx), life: (x) => renderLife(x, ctx), memories: renderMemories, us: renderUs })[tab](v);
+  reattachHug();
 }
 // 舊版的配件 id / 心情代號自動轉成新版
 function normalize(st) {
@@ -773,7 +820,7 @@ async function refresh() {
   // 正在日記或生活頁打字時，對方那邊的即時更新不要把畫面洗掉
   const typing = tab !== "island" && document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
   if (!typing) render();
-  if (state.couple) handlePokes();
+  if (state.couple) { preloadHug(); handlePokes(); }
   if (state.couple) { giftCheck(); unlockCheck(); }
 }
 async function boot() {
