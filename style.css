@@ -359,3 +359,9 @@ h3 .pill { vertical-align: middle; font-size: 12px; margin-left: 6px; }
 .split { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: #F1E9DD; } .split i { display: block; height: 100%; }
 .saves li { font-size: 14px; } .saves .neg { color: var(--muted); }
 .goal.done { opacity: .8; }
+
+/* ===================== 2.3：照片原圖 ===================== */
+img.ph { cursor: zoom-in; }
+.viewer img { width: 100%; border-radius: 14px; display: block; background: #F1E9DD; }
+.drive-card input { font-size: 13px; }
+a.btn { text-decoration: none; }

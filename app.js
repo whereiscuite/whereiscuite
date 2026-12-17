@@ -7,6 +7,7 @@ import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
 import { taipeiDateStr } from "./questions.js";
 import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar } from "./pages2.js";
 import { DESTS, DEST, postcardHTML } from "./travel.js";
+import { setDrive, driveOn, drivePing, driveUpload, driveGet, enqueueOriginal, flushOriginals } from "./drive.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -39,13 +40,13 @@ function sheet(html, onMount) {
 const taipeiHour = () => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Taipei", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
 const tpDate = (iso) => taipeiDateStr(new Date(iso));
 const daysTogether = (a) => a ? Math.round((Date.parse(taipeiDateStr()) - Date.parse(a)) / 864e5) + 1 : null;
-async function compress(file, max) {
+async function compress(file, max, q = 0.82) {
   const img = await createImageBitmap(file);
   const k = Math.min(1, max / Math.max(img.width, img.height));
   const c = document.createElement("canvas");
   c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((r) => c.toBlob(r, "image/jpeg", 0.82));
+  return new Promise((r) => c.toBlob(r, "image/jpeg", q));
 }
 async function act(fn, okMsg) {
   try { await fn(); if (okMsg) toast(okMsg); await refresh(); }
@@ -175,12 +176,12 @@ function renderIsland(v) {
   v.querySelector(".mailbox")?.addEventListener("click", () => { tab = "memories"; render(); });
   $("#snap").onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
-    const blob = await compress(file, api.mode === "demo" ? 720 : 1440);
+    const { preview: blob, original } = await preparePhoto(file);
     const url = URL.createObjectURL(blob);
     sheet(`<h3>送出這張隨拍？</h3><img class="preview" src="${url}"><input class="input" id="cap" maxlength="40" placeholder="寫一句話（可空白）">
       <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>送出</button></div>`, (s, close) => {
       s.querySelector("[data-x]").onclick = close;
-      s.querySelector("[data-ok]").onclick = () => { close(); act(() => api.addSnap(blob, s.querySelector("#cap").value.trim()), "隨拍送出了"); };
+      s.querySelector("[data-ok]").onclick = () => { close(); act(async () => { const id = await api.addSnap(blob, s.querySelector("#cap").value.trim()); await queueOriginal("snap", id, original); }, original ? "隨拍送出了，原圖備份中 ☁️" : "隨拍送出了"); };
     });
   };
 }
@@ -261,6 +262,54 @@ function handlePokes() {
     navigator.vibrate?.(80);
     toast(`👉 ${pname()} 戳了你一下，15 秒內戳回去就會貼貼`, 4000);
   }
+}
+
+// ---------- 照片：預覽圖放 Supabase、原圖備份到雲端硬碟 ----------
+async function preparePhoto(file) {
+  if (driveOn()) return { preview: await compress(file, 720, 0.72), original: await compress(file, 2560, 0.9) };
+  return { preview: await compress(file, api.mode === "demo" ? 720 : 1440), original: null };
+}
+const flushDrive = () => flushOriginals((k, r, id) => api.setOriginal(k, r, id), (n) => toast(`☁️ ${n} 張原圖已備份到雲端硬碟`));
+async function queueOriginal(kind, ref, blob) {
+  if (!blob || !ref) return;
+  await enqueueOriginal(kind, ref, blob, `${kind}-${taipeiDateStr()}-${String(ref).slice(0, 8)}.jpg`);
+  flushDrive();
+}
+// 點任何一張照片：先顯示預覽圖，有原圖就換成清晰版並可下載
+document.addEventListener("click", async (ev) => {
+  const img = ev.target.closest?.("img.ph");
+  if (!img) return;
+  const orig = img.dataset.orig;
+  sheet(`<div class="viewer"><img id="vimg" src="${esc(img.src)}" alt=""><p class="muted small center" id="vnote">${orig && driveOn() ? "正在從雲端硬碟拿原圖…" : orig ? "原圖在雲端硬碟（到「我們」設定後就能看）" : "這張還沒有原圖備份"}</p>
+    <div class="row"><button class="btn ghost" data-x>關閉</button>${orig && driveOn() ? `<a class="btn primary hidden" id="vdl" download="island-photo.jpg">下載原圖</a>` : ""}</div></div>`, async (s, close) => {
+    s.querySelector("[data-x]").onclick = close;
+    if (!(orig && driveOn())) return;
+    try {
+      const url = await driveGet(orig);
+      s.querySelector("#vimg").src = url;
+      s.querySelector("#vnote").textContent = "原圖";
+      const a = s.querySelector("#vdl"); a.href = url; a.classList.remove("hidden");
+    } catch (e) { s.querySelector("#vnote").textContent = "原圖暫時拿不到（" + e.message + "），先看預覽圖"; }
+  });
+});
+// 把舊照片的原圖補傳到雲端硬碟，並把 Supabase 裡的檔案換成小預覽圖
+async function tidyOldPhotos(btn) {
+  const rows = await api.myPhotosToTidy();
+  if (!rows.length) return toast("你的照片都已經備份好了 ✓");
+  btn.disabled = true;
+  let ok = 0;
+  for (const r of rows) {
+    btn.textContent = `整理中 ${ok + 1}/${rows.length}…`;
+    try {
+      const blob = await api.fetchStored(r.path);
+      const id = await driveUpload(blob, `${r.kind}-old-${String(r.id).slice(0, 8)}.jpg`);
+      await api.setOriginal(r.kind, r.id, id);
+      await api.replaceStored(r.path, await compress(blob, 720, 0.72));
+      ok++;
+    } catch (e) { toast(`第 ${ok + 1} 張沒成功：${e.message}，之後可以再按一次`); break; }
+  }
+  btn.disabled = false; btn.textContent = "整理我的舊照片";
+  if (ok) toast(`☁️ 整理好 ${ok} 張舊照片`);
 }
 
 // ---------- 雙人同框特效 ----------
@@ -432,7 +481,7 @@ function bindQuestion(root) {
 }
 const ctx = {
   get api() { return api; }, get state() { return state; },
-  esc, sheet, toast, act, compress, pname, questionCard, bindQuestion,
+  esc, sheet, toast, act, compress, pname, questionCard, bindQuestion, preparePhoto, queueOriginal,
 };
 
 // ---------- 回憶 + 願望清單 ----------
@@ -450,7 +499,7 @@ async function drawTimeline(box) {
     <article class="card mem"><time>${esc(String(it.at).slice(0, 10))}</time><div class="qtext small-q">${esc(it.question)}</div>
       <p><b>你：</b>${esc(it.mine)}</p>${it.theirs ? `<p><b>${pn}：</b>${esc(it.theirs)}</p>` : `<p class="muted">等待揭曉中…</p>`}</article>` : `
     <article class="card mem snap"><time>${esc(tpDate(it.at))}・${it.mine ? "你拍的" : pn + " 拍的"}</time>
-      <img loading="lazy" src="${esc(it.url)}" alt="">${it.caption ? `<p>${esc(it.caption)}</p>` : ""}</article>`).join("")
+      <img class="ph" loading="lazy" src="${esc(it.url)}" data-orig="${esc(it.original || "")}" alt="">${it.caption ? `<p>${esc(it.caption)}</p>` : ""}</article>`).join("")
     : `<div class="card muted">還沒有回憶，從今日一問、交換日記或一張隨拍開始吧。</div>`;
 }
 async function drawWishes(box) {
@@ -499,6 +548,13 @@ function renderUs(v) {
   <div class="card"><b>配件回憶</b><p class="muted small">衣櫃收藏 ${unlockedCount()}/${ACCESSORIES.length}・兩人共用</p>
     ${tags.length ? `<ul class="tags">${tags.map((u) => `<li><span class="tthumb">${itemThumb(u.item_id)}</span><span><b>${esc(ITEM[u.item_id]?.name || u.item_id)}</b><br><span class="muted small">${esc(u.memory_tag)}</span></span></li>`).join("")}</ul>`
       : `<p class="muted small">一起完成每日一問、勾掉願望清單、或在節日打開小島，就會收到新配件。</p>`}</div>
+  <div class="card form drive-card"><b>☁️ 照片原圖備份到 Google 雲端硬碟</b>
+    <p class="muted small">${driveOn() ? "已連接：新照片的原圖會自動存進雲端硬碟，小島裡只放小預覽圖。" : "還沒設定：照片目前全部存在 Supabase。照著設定說明部署 Apps Script，把網址和密鑰貼在這裡（兩個人只要一個人設定）。"}</p>
+    <label>Apps Script 網址<input class="input" id="durl" value="${esc(state.settings?.drive_url || "")}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <label>密鑰<input class="input" id="dkey" value="${esc(state.settings?.drive_key || "")}" placeholder="執行 setup 後記錄裡的那串字"></label>
+    <div class="row" style="margin:0"><button class="btn" id="dtest">測試連線</button><button class="btn primary" id="dsave">儲存</button></div>
+    ${driveOn() ? `<button class="btn ghost" id="dtidy">整理我的舊照片</button><p class="muted small">把你以前上傳的照片補一份到雲端硬碟，並把小島裡的檔案換成小預覽圖、騰出空間。兩個人各自按一次。</p>` : ""}
+  </div>
   <div class="card small"><b>小提示</b><p>在 Chrome 選單點「加到主畫面」，就能像 App 一樣從桌面打開。</p>
     <p class="muted">版本 ${window.APP_VERSION}・${api.mode === "demo" ? "示範模式（資料只存在這支手機）" : "已連線同步"}</p></div>
   ${api.mode === "demo" ? `<div class="row pad"><button class="btn" id="sw">切換身分</button><button class="btn ghost" id="rs">重設示範資料</button></div>`
@@ -514,6 +570,17 @@ function renderUs(v) {
     <div class="row"><button class="btn ghost" data-x>取消</button><button class="btn primary" data-ok>清空</button></div>`,
     (s, close) => { s.querySelector("[data-x]").onclick = close; s.querySelector("[data-ok]").onclick = () => api.reset(); }));
   $("#out")?.addEventListener("click", () => api.signOut());
+  $("#dtest").onclick = async () => {
+    const b = $("#dtest"); b.disabled = true; b.textContent = "連線中…";
+    try { const r = await drivePing($("#durl").value, $("#dkey").value); toast(`✓ 連上了：${r.folder}`); }
+    catch (e) { toast("連不上：" + e.message); } finally { b.disabled = false; b.textContent = "測試連線"; }
+  };
+  $("#dsave").onclick = () => {
+    const u = $("#durl").value.trim(), k = $("#dkey").value.trim();
+    if (u && !/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(u)) return toast("網址要是 https://script.google.com/macros/s/…/exec 這種格式");
+    act(() => api.saveSettings(u, k), u ? "已儲存，之後的照片會備份原圖" : "已關閉雲端硬碟備份");
+  };
+  $("#dtidy")?.addEventListener("click", (e) => tidyOldPhotos(e.currentTarget));
 }
 
 // ---------- 通知類檢查 ----------
@@ -557,6 +624,8 @@ function normalize(st) {
 }
 async function refresh() {
   state = normalize(await api.load());
+  setDrive(state.settings);
+  if (driveOn()) flushDrive();
   // 正在日記或生活頁打字時，對方那邊的即時更新不要把畫面洗掉
   const typing = tab !== "island" && document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
   if (!typing) render();

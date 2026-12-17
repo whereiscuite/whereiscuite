@@ -105,7 +105,7 @@ function demoApi() {
         islanders: Object.values(db.islanders), statuses: db.statuses,
         unlocks: db.unlocks, qaPairs: pairs(),
         pokes: db.pokes.filter((p) => Date.now() - Date.parse(p.at) < 180e3).map((p) => ({ id: p.id, mine: p.from === me(), at: p.at })),
-        trip: db.trips.find((t) => !t.opened_at) || null, energy: demoEnergy(),
+        trip: db.trips.find((t) => !t.opened_at) || null, energy: demoEnergy(), settings: null,
         today: { id: dq.id, text: qText(dq.date), answered_count: ans.length, i_answered: !!mine, mine: mine?.body ?? null, theirs: mine && theirs ? theirs.body : null },
       };
     },
@@ -136,9 +136,10 @@ function demoApi() {
     async setAnniversary(date) { db.couple.anniversary = date; save(); },
     async addSnap(blob, caption) {
       const url = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
-      db.snaps.unshift({ id: uid(), author: me(), url, caption, at: nowIso() });
+      const id = uid();
+      db.snaps.unshift({ id, author: me(), url, caption, at: nowIso() });
       if (db.snaps.length > 12) db.snaps.length = 12;
-      save();
+      save(); return id;
     },
     async memories() {
       const items = [];
@@ -191,8 +192,11 @@ function demoApi() {
       Object.assign(e, { mood, body, updated_at: nowIso() });
       if (photo) e.photo = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(photo); });
       if (removePhoto) e.photo = null;
-      save();
+      save(); return e.id;
     },
+    async setOriginal() {},
+    async saveSettings() { throw new Error("示範模式不能連接雲端硬碟，正式版才可以"); },
+    async myPhotosToTidy() { return []; },
     async addNote(entryId, body) { db.notes.push({ id: uid(), entry: entryId, author: me(), kind: "note", body, at: nowIso() }); save(); },
     async toggleHug(entryId) {
       const i = db.notes.findIndex((n) => n.entry === entryId && n.author === me() && n.kind === "hug");
@@ -247,7 +251,7 @@ async function supabaseApi() {
       cid = must(await sb.rpc("my_couple_id"));
       if (!cid) return { me: { id: myId }, couple: null };
       const since = new Date(Date.now() - 180e3).toISOString();
-      const [couple, members, islanders, statusRows, today, unlocks, qaPairs, pokes, trips, energy] = await Promise.all([
+      const [couple, members, islanders, statusRows, today, unlocks, qaPairs, pokes, trips, energy, settings] = await Promise.all([
         sb.from("couples").select("*").eq("id", cid).single().then(must),
         sb.from("couple_members").select("user_id").eq("couple_id", cid).then(must),
         sb.from("islanders").select("*").eq("couple_id", cid).then(must),
@@ -258,6 +262,7 @@ async function supabaseApi() {
         sb.from("pokes").select("id, from_id, created_at").eq("couple_id", cid).gte("created_at", since).then(must),
         sb.from("trips").select("*").eq("couple_id", cid).is("opened_at", null).limit(1).then(must),
         sb.rpc("trip_energy").then(must),
+        sb.from("app_settings").select("*").eq("couple_id", cid).maybeSingle().then((r) => r.data || null),
       ]);
       const ids = members.map((m) => m.user_id);
       const profiles = must(await sb.from("profiles").select("id, display_name").in("id", ids));
@@ -273,7 +278,7 @@ async function supabaseApi() {
         me: { id: myId, name: name(myId) }, partner: partnerId ? { id: partnerId, name: name(partnerId) } : null,
         couple, islanders, statuses: Object.fromEntries(statusRows.map((s) => [s.user_id, s])),
         unlocks, qaPairs, today: today && { ...today, mine, theirs },
-        pokes: pokes.map((p) => ({ id: p.id, mine: p.from_id === myId, at: p.created_at })), trip: trips[0] || null, energy: energy?.energy ?? 0,
+        pokes: pokes.map((p) => ({ id: p.id, mine: p.from_id === myId, at: p.created_at })), trip: trips[0] || null, energy: energy?.energy ?? 0, settings,
       };
     },
     async setStatus(emoji, text, mood) {
@@ -301,7 +306,7 @@ async function supabaseApi() {
     async addSnap(blob, caption) {
       const path = `${cid}/${uid()}.jpg`;
       must(await sb.storage.from("snaps").upload(path, blob, { contentType: "image/jpeg" }));
-      must(await sb.from("snaps").insert({ couple_id: cid, author_id: myId, path, caption }));
+      return must(await sb.from("snaps").insert({ couple_id: cid, author_id: myId, path, caption }).select("id").single()).id;
     },
     async memories() {
       const dqs = must(await sb.from("daily_questions").select("id, assigned_on, questions(text)").eq("couple_id", cid).order("assigned_on", { ascending: false }).limit(60));
@@ -316,7 +321,7 @@ async function supabaseApi() {
       const snaps = must(await sb.from("snaps").select("*").eq("couple_id", cid).order("created_at", { ascending: false }).limit(60));
       if (snaps.length) {
         const signed = must(await sb.storage.from("snaps").createSignedUrls(snaps.map((s) => s.path), 3600));
-        snaps.forEach((s, i) => items.push({ type: "snap", at: s.created_at, url: signed[i]?.signedUrl, caption: s.caption, mine: s.author_id === myId }));
+        snaps.forEach((s, i) => items.push({ type: "snap", at: s.created_at, url: signed[i]?.signedUrl, caption: s.caption, mine: s.author_id === myId, original: s.original_id || null }));
       }
       items.push(...diaryDays(await this.diaryRange(taipeiDateStr(new Date(Date.now() - 120 * 864e5)), taipeiDateStr())));
       const trips = must(await sb.from("trips").select("*").eq("couple_id", cid).not("opened_at", "is", null).order("opened_at", { ascending: false }).limit(60));
@@ -353,7 +358,7 @@ async function supabaseApi() {
       const signed = withPhoto.length ? must(await sb.storage.from("snaps").createSignedUrls(withPhoto.map((r) => r.photo_path), 3600)) : [];
       const url = Object.fromEntries(withPhoto.map((r, i) => [r.id, signed[i]?.signedUrl || null]));
       return rows.map((e) => ({
-        id: e.id, mine: e.author_id === myId, day: e.day, mood: e.mood, body: e.body, photo: url[e.id] || null, updated_at: e.updated_at,
+        id: e.id, mine: e.author_id === myId, day: e.day, mood: e.mood, body: e.body, photo: url[e.id] || null, original: e.photo_original_id || null, updated_at: e.updated_at,
         notes: notes.filter((n) => n.entry_id === e.id).map((n) => ({ id: n.id, mine: n.author_id === myId, kind: n.kind, body: n.body, at: n.created_at })),
       }));
     },
@@ -362,10 +367,25 @@ async function supabaseApi() {
       if (photo) {
         const path = `${cid}/diary/${uid()}.jpg`;
         must(await sb.storage.from("snaps").upload(path, photo, { contentType: "image/jpeg" }));
-        row.photo_path = path;
-      } else if (removePhoto) row.photo_path = null;
-      must(await sb.from("diary_entries").upsert(row, { onConflict: "couple_id,author_id,day" }));
+        row.photo_path = path; row.photo_original_id = null;
+      } else if (removePhoto) { row.photo_path = null; row.photo_original_id = null; }
+      return must(await sb.from("diary_entries").upsert(row, { onConflict: "couple_id,author_id,day" }).select("id").single()).id;
     },
+    // ---- 原圖備份到雲端硬碟 ----
+    async setOriginal(kind, ref, fileId) {
+      if (kind === "snap") must(await sb.from("snaps").update({ original_id: fileId }).eq("id", ref));
+      else must(await sb.from("diary_entries").update({ photo_original_id: fileId }).eq("id", ref));
+    },
+    async saveSettings(url, key) { must(await sb.from("app_settings").upsert({ couple_id: cid, drive_url: url, drive_key: key, updated_at: nowIso() })); },
+    async myPhotosToTidy() {
+      const [sn, di] = await Promise.all([
+        sb.from("snaps").select("id, path").eq("author_id", myId).is("original_id", null).then(must),
+        sb.from("diary_entries").select("id, photo_path").eq("author_id", myId).not("photo_path", "is", null).is("photo_original_id", null).then(must),
+      ]);
+      return [...sn.map((x) => ({ kind: "snap", id: x.id, path: x.path })), ...di.map((x) => ({ kind: "diary", id: x.id, path: x.photo_path }))];
+    },
+    async fetchStored(path) { return must(await sb.storage.from("snaps").download(path)); },
+    async replaceStored(path, blob) { must(await sb.storage.from("snaps").upload(path, blob, { upsert: true, contentType: "image/jpeg" })); },
     async addNote(entryId, body) { must(await sb.from("diary_notes").insert({ entry_id: entryId, couple_id: cid, author_id: myId, kind: "note", body })); },
     async toggleHug(entryId) {
       const mine = must(await sb.from("diary_notes").select("id").eq("entry_id", entryId).eq("author_id", myId).eq("kind", "hug"));
@@ -402,7 +422,7 @@ async function supabaseApi() {
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
       ch.subscribe();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });

@@ -120,7 +120,7 @@ function drawPage(el, day, entries, ctx, rerender, editing = false) {
     <div class="dentry ${who}">
       <div class="dhead"><b>${who === "mine" ? "你的這一頁" : `${pn} 的這一頁`}</b>${moodTag(e)}</div>
       ${e.body ? `<p class="dbody">${esc(e.body)}</p>` : ""}
-      ${e.photo ? `<img class="dphoto" loading="lazy" src="${esc(e.photo)}" alt="">` : ""}
+      ${e.photo ? `<img class="dphoto ph" loading="lazy" src="${esc(e.photo)}" data-orig="${esc(e.original || "")}" alt="">` : ""}
       <div class="dactions">${who === "mine" ? `<button class="btn sm ghost" data-edit>✏️ 修改</button>` : `<button class="btn sm ${e.notes.some((n) => n.kind === "hug" && n.mine) ? "hugged" : ""}" data-hug="${e.id}">🫶 ${e.notes.some((n) => n.kind === "hug" && n.mine) ? "已貼貼" : "貼貼"}</button>`}</div>
       <div class="notes">${notesHTML(e)}</div>
     </div>`;
@@ -152,10 +152,10 @@ function drawPage(el, day, entries, ctx, rerender, editing = false) {
   // ---- 事件 ----
   const form = el.querySelector(".dform");
   if (form) {
-    let blob = null;
+    let blob = null, original = null;
     form.photo.onchange = async (ev) => {
       const f = ev.target.files[0]; if (!f) return;
-      blob = await ctx.compress(f, api.mode === "demo" ? 720 : 1440);
+      ({ preview: blob, original } = await ctx.preparePhoto(f));
       form.querySelector(".pname").textContent = "已選好照片 ✓";
     };
     form.querySelector("[data-cancel]")?.addEventListener("click", () => drawPage(el, day, entries, ctx, rerender, false));
@@ -165,7 +165,8 @@ function drawPage(el, day, entries, ctx, rerender, editing = false) {
       if (!mood) return toast("先選一個今天的心情貼紙");
       const btn = form.querySelector(".btn.primary"); btn.disabled = true; btn.textContent = "收進日記本…";
       try {
-        await api.saveDiary({ day, mood, body: form.body.value.trim(), photo: blob, removePhoto: !!form.rmphoto?.checked });
+        const eid = await api.saveDiary({ day, mood, body: form.body.value.trim(), photo: blob, removePhoto: !!form.rmphoto?.checked });
+        if (blob && original) await ctx.queueOriginal("diary", eid, original);
         toast(mine ? "改好了" : "寫好了，收進日記本 📖");
         rerender();
       } catch (e) { btn.disabled = false; btn.textContent = "寫好了 📖"; toast("沒存成功：" + e.message); }
@@ -187,7 +188,7 @@ export function diaryMemoryHTML(it, ctx) {
   const part = (e, who) => {
     if (!e) return "";
     const m = MOOD[e.mood] || DIARY_MOODS[0];
-    return `<div class="dmem"><span class="mood-tag" style="background:${m.color}">${m.icon}</span><div><b>${who}</b>${e.body ? `<p>${esc(e.body.length > 140 ? e.body.slice(0, 140) + "…" : e.body)}</p>` : ""}${e.photo ? `<img loading="lazy" src="${esc(e.photo)}" alt="">` : ""}</div></div>`;
+    return `<div class="dmem"><span class="mood-tag" style="background:${m.color}">${m.icon}</span><div><b>${who}</b>${e.body ? `<p>${esc(e.body.length > 140 ? e.body.slice(0, 140) + "…" : e.body)}</p>` : ""}${e.photo ? `<img class="ph" loading="lazy" src="${esc(e.photo)}" data-orig="${esc(e.original || "")}" alt="">` : ""}</div></div>`;
   };
   return `<article class="card mem"><time>${esc(it.at)}・📖 交換日記</time>${part(it.mine, "你")}${part(it.theirs, esc(pname()))}</article>`;
 }
