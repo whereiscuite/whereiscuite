@@ -271,7 +271,15 @@ async function supabaseApi() {
       must(await sb.from("push_subscriptions").upsert({ endpoint: sub.endpoint, user_id: myId, couple_id: cid, p256dh: sub.keys.p256dh, auth: sub.keys.auth }));
     },
     async deletePush(endpoint) { must(await sb.from("push_subscriptions").delete().eq("endpoint", endpoint)); },
-    async notify(type) { const { error } = await sb.functions.invoke("notify", { body: { type } }); if (error) throw error; },
+    async notify(type) {
+      const { error } = await sb.functions.invoke("notify", { body: { type } });
+      if (error) {
+        // 把函式回傳的錯誤原因讀出來，方便知道是哪裡沒設定好
+        let detail = "";
+        try { const r = error.context; detail = r ? `${r.status} ${JSON.stringify(await r.json())}` : ""; } catch { try { detail = String(error.context?.status || ""); } catch {} }
+        throw new Error(detail || error.message);
+      }
+    },
     async pendingEmail() { const { data } = await sb.auth.getUser(); return data.user?.new_email || ""; },
     // 換 Email：Supabase 會寄確認信（預設寄到新舊兩個信箱），點完連結才會換成新的
     async changeEmail(email) {

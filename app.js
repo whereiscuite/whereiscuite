@@ -682,7 +682,7 @@ function renderUs(v) {
     $("#pushOn").onclick = async () => { try { await enablePush(api); toast("🔔 通知開好了，按「傳一則測試」試試看"); } catch (e) { toast(e.message, 5000); } showPush(); };
     $("#pushTest").onclick = async () => {
       if (!(await currentSub().catch(() => null))) return toast("先按「開啟通知」");
-      try { await api.notify("test"); toast("測試通知送出了，幾秒內手機上方會跳出來"); } catch (e) { toast("送不出去：" + (e.message || e) + "（檢查 Edge Function 是否設定好）", 6000); }
+      try { await api.notify("test"); toast("測試通知送出了，幾秒內手機上方會跳出來"); } catch (e) { toast("送不出去：" + (e.message || e), 10000); }
     };
     $("#pushOff").onclick = async () => { try { await disablePush(api); toast("這支手機不會再收到通知了"); } catch (e) { toast(e.message); } showPush(); };
   }
