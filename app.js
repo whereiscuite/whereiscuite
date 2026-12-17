@@ -361,8 +361,8 @@ function hugFile() {
   const sp = (id) => HUG_SP[charOf(islanderOf(id)?.species).id];
   const L = sp(state.partner.id), R = sp(state.me.id);
   if (!L || !R) return null;
-  if (HUG_FILES.has(`${L}-${R}`)) return { src: `hug/${L}-${R}.webp`, flip: false };
-  if (HUG_FILES.has(`${R}-${L}`)) return { src: `hug/${R}-${L}.webp`, flip: true };
+  if (HUG_FILES.has(`${L}-${R}`)) return { src: `hug-${L}-${R}.webp`, flip: false };
+  if (HUG_FILES.has(`${R}-${L}`)) return { src: `hug-${R}-${L}.webp`, flip: true };
   return null;
 }
 const hugBlobs = {};
