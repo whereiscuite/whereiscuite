@@ -385,6 +385,7 @@ async function playHug(sc) {
   const el = document.createElement("div");
   el.className = "hug-anim" + (h.flip ? " flip" : "");
   el.innerHTML = `<img alt="" src="${url}">`;
+  el.querySelector("img").onerror = function () { this.onerror = null; this.src = h.src; }; // 有些環境不給用 blob 網址
   hugEl = el;
   sc.classList.add("hugging"); sc.append(el);
   setTimeout(() => el.classList.add("out"), 5000);

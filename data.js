@@ -84,6 +84,7 @@ function demoApi() {
   try { db = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { db = seed(); }
   if (!db.diary) Object.assign(db, lifeSeed(taipeiDateStr(), taipeiDateStr(new Date(Date.now() - 864e5))));
   if (!db.trips) Object.assign(db, playSeed());
+  const demoSubs = [];
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { console.warn("示範資料存不下", e); } };
   save();
   const me = () => db.current, other = () => (db.current === "a" ? "b" : "a");
@@ -169,7 +170,12 @@ function demoApi() {
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
     },
     // ---- 一起戳戳 ----
-    async poke() { db.pokes = db.pokes.filter((p) => Date.now() - Date.parse(p.at) < 864e5); db.pokes.push({ id: uid(), from: me(), at: nowIso() }); save(); },
+    async poke() {
+      db.pokes = db.pokes.filter((p) => Date.now() - Date.parse(p.at) < 864e5); db.pokes.push({ id: uid(), from: me(), at: nowIso() }); save();
+      // 示範模式：對方 2 秒後會戳回來，方便試貼貼動畫
+      const who = me(), back = db.pokes.some((p) => p.from !== who && Date.now() - Date.parse(p.at) < 15e3);
+      if (!back) setTimeout(() => { if (me() !== who) return; db.pokes.push({ id: uid(), from: other(), at: nowIso() }); save(); demoSubs.forEach((f) => f()); }, 2000);
+    },
     // ---- 島民旅行 ----
     async startTrip(dest, souvenir, challenges = []) {
       if (db.trips.some((t) => !t.opened_at)) throw new Error("島民已經在旅行中了");
@@ -243,7 +249,7 @@ function demoApi() {
       db.events.push({ id: uid(), day, kind: "event", title, at_time: at_time || null, note: note || "", owner: owner === "both" ? null : owner === "me" ? me() : other() }); save();
     },
     async deleteEvent(id) { db.events = db.events.filter((e) => e.id !== id); save(); },
-    subscribe(cb) { addEventListener("storage", (e) => { if (e.key === KEY) { db = JSON.parse(e.newValue); cb(); } }); },
+    subscribe(cb) { demoSubs.push(cb); addEventListener("storage", (e) => { if (e.key === KEY) { db = JSON.parse(e.newValue); cb(); } }); },
     switchUser() { db.current = other(); save(); },
     reset() { localStorage.removeItem(KEY); location.reload(); },
   };
