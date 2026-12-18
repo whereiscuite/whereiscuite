@@ -228,6 +228,51 @@ function demoApi() {
     async finishGoal(id) { const g = db.goals.find((x) => x.id === id); if (g) g.done_at = nowIso(); save(); },
     async addSaving(goalId, amount, note) { db.savings.push({ id: uid(), goal: goalId, author: me(), amount, note, at: nowIso() }); save(); },
     async deleteSaving(id) { db.savings = db.savings.filter((s) => !(s.id === id && s.author === me())); save(); },
+    async setTripFund(goalId) { for (const g of db.goals) g.is_trip_fund = g.id === goalId; save(); },
+    // ---- 記帳本 ----
+    async ledger(from, to) {
+      return (db.ledger || []).filter((e) => e.day >= from && e.day <= to && (e.scope === "shared" || !e.private || e.created_by === me()))
+        .sort((a, b) => (a.day === b.day ? (b.created_at > a.created_at ? 1 : -1) : b.day > a.day ? 1 : -1))
+        .map((e) => ({ ...e, mine: e.created_by === me(), paidByMe: e.paid_by === me() }));
+    },
+    async ledgerDebts() {
+      return (db.ledger || []).filter((e) => e.scope === "shared" && (e.kind === "expense" || e.kind === "settle") && !e.goal_id).map((e) => ({ kind: e.kind, amount: e.amount, split: e.split, owed: e.owed ?? null, byMe: e.paid_by === me() }));
+    },
+    async saveLedger(id, p) {
+      db.ledger ??= [];
+      const amt = Math.round(Number(p.amount));
+      if (!(amt > 0)) throw new Error("金額要大於 0");
+      let old = null;
+      if (id) {
+        old = db.ledger.find((e) => e.id === id);
+        if (!old) throw new Error("找不到這筆帳");
+        if (old.scope === "personal" && old.created_by !== me()) throw new Error("這是另一半自己的帳，只能看不能改");
+        db.ledger = db.ledger.filter((e) => e.id !== id);
+        if (old.saving_id) db.savings = db.savings.filter((s) => s.id !== old.saving_id);
+      }
+      const scope = p.scope || "shared", kind = p.kind;
+      let goal = kind === "save" || kind === "expense" ? p.goal_id || null : null, sid = null;
+      if (kind === "save" && !goal) throw new Error("選一個存錢罐");
+      if (goal) {
+        sid = uid();
+        db.savings.push({ id: sid, goal, author: me(), amount: kind === "save" ? amt : -amt, note: ((kind === "save" ? "記帳結餘" : "旅行花費") + (p.note ? "：" + p.note : "")).slice(0, 40), at: nowIso() });
+      }
+      db.ledger.push({ id: id || uid(), created_by: old?.created_by || me(), kind, scope, private: scope === "personal" && p.private !== false, amount: amt,
+        category: p.category || "other", note: (p.note || "").slice(0, 60), day: p.day || taipeiDateStr(),
+        paid_by: scope === "personal" ? me() : p.paidBy === "partner" ? other() : me(), split: scope === "personal" ? "payer" : p.split || "half",
+        owed: scope === "shared" && (kind === "expense" || kind === "settle") ? (goal && kind === "expense" ? 0 : Math.max(0, Math.min(amt, Math.round(Number(p.owed ?? (kind === "settle" ? amt : p.split === "other" ? amt : p.split === "payer" ? 0 : amt / 2)))))) : null,
+        goal_id: goal, saving_id: sid, created_at: nowIso() });
+      save();
+    },
+    async deleteLedger(id) {
+      const old = (db.ledger || []).find((e) => e.id === id); if (!old) return;
+      if (old.scope === "personal" && old.created_by !== me()) throw new Error("這是另一半自己的帳，只能看不能改");
+      db.ledger = db.ledger.filter((e) => e.id !== id);
+      if (old.saving_id) db.savings = db.savings.filter((s) => s.id !== old.saving_id);
+      save();
+    },
+    async budgets() { return Object.entries(db.budgets || {}).map(([category, amount]) => ({ category, amount })); },
+    async saveBudgets(map) { db.budgets = Object.fromEntries(Object.entries(map).filter(([, v]) => v > 0)); save(); },
     // ---- 交換日記 ----
     async diaryRange(from, to) {
       const today = taipeiDateStr();
@@ -435,6 +480,30 @@ async function supabaseApi() {
     async finishGoal(id) { must(await sb.from("savings_goals").update({ done_at: nowIso() }).eq("id", id)); },
     async addSaving(goalId, amount, note) { must(await sb.from("savings_entries").insert({ goal_id: goalId, couple_id: cid, author_id: myId, amount, note })); },
     async deleteSaving(id) { must(await sb.from("savings_entries").delete().eq("id", id)); },
+    async setTripFund(goalId) {
+      must(await sb.from("savings_goals").update({ is_trip_fund: false }).eq("couple_id", cid).eq("is_trip_fund", true));
+      if (goalId) must(await sb.from("savings_goals").update({ is_trip_fund: true }).eq("id", goalId));
+    },
+    // ---- 記帳本 ----
+    async ledger(from, to) {
+      const rows = must(await sb.from("ledger_entries").select("*").eq("couple_id", cid).gte("day", from).lte("day", to).order("day", { ascending: false }).order("created_at", { ascending: false }));
+      return rows.map((e) => ({ ...e, mine: e.created_by === myId, paidByMe: e.paid_by === myId }));
+    },
+    async ledgerDebts() {
+      const rows = must(await sb.from("ledger_entries").select("kind, amount, paid_by, split, owed").eq("couple_id", cid).eq("scope", "shared").in("kind", ["expense", "settle"]).is("goal_id", null));
+      return rows.map((e) => ({ kind: e.kind, amount: e.amount, split: e.split, owed: e.owed, byMe: e.paid_by === myId }));
+    },
+    async saveLedger(id, p) {
+      const { paidBy, ...rest } = p;
+      must(await sb.rpc("ledger_save", { p_id: id || null, p: { ...rest, paid_by: paidBy === "partner" ? partnerId : myId } }));
+    },
+    async deleteLedger(id) { must(await sb.rpc("ledger_delete", { p_id: id })); },
+    async budgets() { return must(await sb.from("ledger_budgets").select("category, amount").eq("couple_id", cid)); },
+    async saveBudgets(map) {
+      must(await sb.from("ledger_budgets").delete().eq("couple_id", cid));
+      const rows = Object.entries(map).filter(([, v]) => v > 0).map(([category, amount]) => ({ couple_id: cid, category, amount }));
+      if (rows.length) must(await sb.from("ledger_budgets").insert(rows));
+    },
     // ---- 交換日記 ----
     async diaryRange(from, to) {
       const rows = must(await sb.from("diary_entries").select("*").eq("couple_id", cid).gte("day", from).lte("day", to).order("day"));
@@ -510,7 +579,7 @@ async function supabaseApi() {
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "ledger_entries", "ledger_budgets"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
       ch.subscribe();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });
