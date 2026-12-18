@@ -96,7 +96,7 @@ const ART = {
     <circle cx="44" cy="62" r=".8" fill="${INK}"/><circle cx="56" cy="62" r=".8" fill="${INK}"/>`,
 };
 
-// 行李：便當一樣 + 小道具一樣
+// 出發準備：一個人準備便當、一個人準備行李
 export const BAG = {
   food: [
     { id: "onigiri", emoji: "🍙", name: "飯糰" },
@@ -106,7 +106,7 @@ export const BAG = {
     { id: "honey", emoji: "🍯", name: "蜂蜜罐" },
     { id: "carrot", emoji: "🥕", name: "胡蘿蔔" },
   ],
-  tool: [
+  gear: [
     { id: "scope", emoji: "🔭", name: "望遠鏡" },
     { id: "rod", emoji: "🎣", name: "釣竿" },
     { id: "kite", emoji: "🪁", name: "風箏" },
@@ -115,7 +115,7 @@ export const BAG = {
     { id: "scarf", emoji: "🧣", name: "圍巾" },
   ],
 };
-export const BAG_ITEM = Object.fromEntries([...BAG.food, ...BAG.tool].map((x) => [x.id, x]));
+export const BAG_ITEM = Object.fromEntries([...BAG.food, ...BAG.gear].map((x) => [x.id, x]));
 
 export const COMPANIONS = [
   { id: "hedgehog", name: "小刺蝟 栗栗", likes: ["strawberry", "scarf"], places: ["forest", "maple", "sakura"], hint: "好像喜歡紅紅甜甜的水果，怕冷" },

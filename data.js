@@ -85,6 +85,7 @@ function demoApi() {
   if (!db.diary) Object.assign(db, lifeSeed(taipeiDateStr(), taipeiDateStr(new Date(Date.now() - 864e5))));
   if (!db.trips) Object.assign(db, playSeed());
   const demoSubs = [];
+  const demoPack = () => { const p = db.pack; if (!p) return null; const who = (u) => (u ? (u === db.current ? "me" : "partner") : null); return { food: p.food, gear: p.gear, food_by: who(p.food_by), gear_by: who(p.gear_by) }; };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { console.warn("示範資料存不下", e); } };
   save();
   const me = () => db.current, other = () => (db.current === "a" ? "b" : "a");
@@ -120,7 +121,7 @@ function demoApi() {
         islanders: Object.values(db.islanders), statuses: db.statuses,
         unlocks: db.unlocks, qaPairs: pairs(),
         pokes: db.pokes.filter((p) => Date.now() - Date.parse(p.at) < 180e3).map((p) => ({ id: p.id, mine: p.from === me(), at: p.at })),
-        trip: db.trips.find((t) => !t.opened_at) || null, energy: demoEnergy(), settings: null, tripAnswers: demoTripAnswers(), cities: demoCities(),
+        trip: db.trips.find((t) => !t.opened_at) || null, pack: demoPack(), energy: demoEnergy(), settings: null, tripAnswers: demoTripAnswers(), cities: demoCities(),
         today: { id: dq.id, text: qText(dq.date), answered_count: ans.length, i_answered: !!mine, mine: mine?.body ?? null, theirs: mine && theirs ? theirs.body : null },
       };
     },
@@ -178,6 +179,30 @@ function demoApi() {
     },
     // ---- 島民旅行 ----
     async companions() { return db.trips.filter((t) => t.opened_at && t.companion).map((t) => t.companion); },
+    async packItem(slot, item, souvenir, challenges = []) {
+      if (db.trips.some((t) => !t.opened_at)) throw new Error("島民已經在旅行中了");
+      if (demoEnergy() < 10) throw new Error("旅行能量還不夠，再一起留下一些紀錄吧");
+      const p = (db.pack ??= { food: null, food_by: null, gear: null, gear_by: null });
+      const other_ = slot === "food" ? "gear" : "food";
+      if (p[slot + "_by"] && p[slot + "_by"] !== me()) throw new Error(slot === "food" ? "便當已經由另一半準備了" : "行李已經由另一半準備了");
+      if (p[other_ + "_by"] === me()) throw new Error(slot === "food" ? "你已經負責行李了，便當交給另一半吧" : "你已經負責便當了，行李交給另一半吧");
+      p[slot] = item || null; p[slot + "_by"] = item ? me() : null; save();
+      if (p.food && p.gear) { const bag = [p.food, p.gear]; db.pack = null; await this.startTrip("?", souvenir, challenges, bag); return { started: true }; }
+      // 示範模式：另一半 3 秒後會把另一樣準備好
+      const who = me();
+      if (item && !p[other_]) setTimeout(() => {
+        const q = db.pack; if (!q || q[other_] || me() !== who || db.trips.some((t) => !t.opened_at)) return;
+        const pool = other_ === "food" ? ["onigiri", "cookie", "strawberry", "fish", "honey", "carrot"] : ["scope", "rod", "kite", "lantern", "radio", "scarf"];
+        q[other_] = pool[Math.floor(Math.random() * pool.length)]; q[other_ + "_by"] = other();
+        if (q.food && q.gear) { const bag = [q.food, q.gear]; db.pack = null; db.trips.push({ id: uid(), dest: "?", souvenir, challenges, bag, companion: null, bonus: 0, started_by: other(), started_at: nowIso(), returns_at: new Date(Date.now() + 120e3).toISOString(), opened_at: null }); }
+        save(); demoSubs.forEach((f) => f());
+      }, 3000);
+      return { started: false };
+    },
+    async departNow(souvenir, challenges = []) {
+      const p = db.pack || {}; const bag = [p.food, p.gear].filter(Boolean); db.pack = null;
+      await this.startTrip("?", souvenir, challenges, bag); return { started: true };
+    },
     async startTrip(dest, souvenir, challenges = [], bag = []) {
       if (db.trips.some((t) => !t.opened_at)) throw new Error("島民已經在旅行中了");
       if (demoEnergy() < 10) throw new Error("旅行能量還不夠，再一起留下一些紀錄吧");
@@ -300,7 +325,7 @@ async function supabaseApi() {
       cid = must(await sb.rpc("my_couple_id"));
       if (!cid) return { me: { id: myId }, couple: null };
       const since = new Date(Date.now() - 180e3).toISOString();
-      const [couple, members, islanders, statusRows, today, unlocks, qaPairs, pokes, trips, energy, settings] = await Promise.all([
+      const [couple, members, islanders, statusRows, today, unlocks, qaPairs, pokes, trips, energy, settings, packRow] = await Promise.all([
         sb.from("couples").select("*").eq("id", cid).single().then(must),
         sb.from("couple_members").select("user_id").eq("couple_id", cid).then(must),
         sb.from("islanders").select("*").eq("couple_id", cid).then(must),
@@ -312,7 +337,10 @@ async function supabaseApi() {
         sb.from("trips").select("*").eq("couple_id", cid).is("opened_at", null).limit(1).then(must),
         sb.rpc("trip_energy").then(must),
         sb.from("app_settings").select("*").eq("couple_id", cid).maybeSingle().then((r) => r.data || null),
+        sb.from("trip_packs").select("*").eq("couple_id", cid).maybeSingle().then((r) => r.data || null),
       ]);
+      const by = (u) => (u ? (u === myId ? "me" : "partner") : null);
+      const pack = packRow ? { food: packRow.food, gear: packRow.gear, food_by: by(packRow.food_by), gear_by: by(packRow.gear_by) } : null;
       const ids = members.map((m) => m.user_id);
       const profiles = must(await sb.from("profiles").select("id, display_name").in("id", ids));
       const name = (id) => profiles.find((p) => p.id === id)?.display_name || "";
@@ -327,7 +355,7 @@ async function supabaseApi() {
         me: { id: myId, name: name(myId) }, partner: partnerId ? { id: partnerId, name: name(partnerId) } : null,
         couple, islanders, statuses: Object.fromEntries(statusRows.map((s) => [s.user_id, s])),
         unlocks, qaPairs, today: today && { ...today, mine, theirs },
-        pokes: pokes.map((p) => ({ id: p.id, mine: p.from_id === myId, at: p.created_at })), trip: trips[0] || null, energy: energy?.energy ?? 0, settings,
+        pokes: pokes.map((p) => ({ id: p.id, mine: p.from_id === myId, at: p.created_at })), trip: trips[0] || null, pack, energy: energy?.energy ?? 0, settings,
         cities: await sb.from("user_cities").select("user_id, city").eq("couple_id", cid).then((r) => {
           const rows = r.data || [], def = settings?.weather_city || "台北";
           return { me: rows.find((x) => x.user_id === myId)?.city || def, partner: rows.find((x) => x.user_id !== myId)?.city || def };
@@ -389,6 +417,8 @@ async function supabaseApi() {
     },
     // ---- 島民旅行 ----
     async startTrip(dest, souvenir, challenges = [], bag = []) { must(await sb.rpc("start_trip", { p_dest: dest, p_souvenir: souvenir, p_hours: 6 + Math.random() * 12, p_challenges: challenges, p_bag: bag.slice(0, 2) })); },
+    async packItem(slot, item, souvenir, challenges = []) { return must(await sb.rpc("pack_item", { p_slot: slot, p_item: item || "", p_souvenir: souvenir, p_hours: 6 + Math.random() * 12, p_challenges: challenges })); },
+    async departNow(souvenir, challenges = []) { return must(await sb.rpc("depart_now", { p_souvenir: souvenir, p_hours: 6 + Math.random() * 12, p_challenges: challenges })); },
     async companions() { return must(await sb.from("trips").select("companion").eq("couple_id", cid).not("companion", "is", null)).map((t) => t.companion); },
     async answerTrip(tripId, idx, choice) { must(await sb.from("trip_answers").insert({ trip_id: tripId, couple_id: cid, user_id: myId, idx, choice })); },
     async openTrip(id, dest, bonus = 0, companion = null) { return must(await sb.rpc("open_trip", { p_id: id, p_dest: dest || null, p_bonus: bonus, p_companion: companion })); },
@@ -480,7 +510,7 @@ async function supabaseApi() {
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
       ch.subscribe();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });

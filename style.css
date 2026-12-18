@@ -459,3 +459,10 @@ a.btn { text-decoration: none; }
 .pal svg { width: 84px; height: 84px; }
 .pal.unknown svg { filter: brightness(0) opacity(.18); }
 .pal b { font-size: 14px; }
+
+.pack-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 10px; }
+.pack-slot { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; border: 1.5px dashed var(--line); background: #fff; font-size: 14px; }
+.pack-slot.done { border-style: solid; border-color: #9FC48C; background: #F3F9EF; }
+.pk-ic { font-size: 24px; }
+.pk-q { margin: 4px 0 8px; font-size: 14px; }
+.linkish { background: none; border: 0; color: var(--terra); font-size: 13px; margin-top: 8px; padding: 4px 0; text-decoration: underline; }

@@ -258,7 +258,7 @@ function openTravel() {
   const trip = state.trip, e = state.energy ?? 0;
   if (trip && Date.parse(trip.returns_at) > Date.now())
     return sheet(`<h3>🧳 旅行中</h3><p>島民出門去了，最後會去哪裡，要看你們在路上的小選擇。回來時會寄明信片。</p>
-      ${(trip.bag || []).length ? `<p>行李裡帶了：${trip.bag.map((b) => BAG_ITEM[b] ? esc(BAG_ITEM[b].emoji + " " + BAG_ITEM[b].name) : "").join("、")}<br><span class="muted small">說不定會遇到喜歡這些東西的夥伴</span></p>` : ""}
+      ${(trip.bag || []).length ? `<p>這趟帶了：${trip.bag.map((b) => BAG_ITEM[b] ? esc(`${BAG.food.includes(BAG_ITEM[b]) ? "便當" : "行李"} ${BAG_ITEM[b].emoji} ${BAG_ITEM[b].name}`) : "").join("、")}<br><span class="muted small">說不定會遇到喜歡這些東西的夥伴</span></p>` : ""}
       <p class="muted">${etaText(trip.returns_at)}</p><button class="btn wide" data-x>好</button>`, (s, close) => s.querySelector("[data-x]").onclick = close);
   if (trip) return openPostcard(trip);
   const ok = e >= 10;
@@ -266,24 +266,53 @@ function openTravel() {
     <div class="energy-bar"><i style="width:${Math.min(100, e * 10)}%"></i></div>
     <p>存到 10 點，兩位島民就能一起出門旅行，大約半天後寄回一張明信片，還會帶一件紀念品放進衣櫃。</p>
     <p class="muted small">一起回答今日一問、寫交換日記、在日記留言、隨拍、完成願望，都會累積能量。</p>
-    ${ok ? `<div class="bag"><p class="snd-h">🎒 幫島民準備行李（帶的東西不同，路上會遇到不同的夥伴）</p>
-      <div class="bag-label">便當</div><div class="bag-row" data-k="food">${BAG.food.map((x) => `<button class="bag-opt" data-b="${x.id}"><span>${x.emoji}</span>${x.name}</button>`).join("")}</div>
-      <div class="bag-label">小道具</div><div class="bag-row" data-k="tool">${BAG.tool.map((x) => `<button class="bag-opt" data-b="${x.id}"><span>${x.emoji}</span>${x.name}</button>`).join("")}</div></div>` : ""}
+    ${ok ? `<div class="bag" id="packBox"></div>` : ""}
     <button class="btn ghost wide pal-book" id="palBook">🐾 旅途夥伴圖鑑</button>
-    <div class="row"><button class="btn ghost" data-x>晚點再說</button><button class="btn primary" data-go ${ok ? "" : "disabled"}>${ok ? "出發去旅行 🧳" : `還差 ${10 - e} 點`}</button></div>`, (s, close) => {
-    const pick = { food: null, tool: null };
-    s.querySelectorAll(".bag-row").forEach((row) => row.querySelectorAll("[data-b]").forEach((b) => b.onclick = () => {
-      const k = row.dataset.k; pick[k] = pick[k] === b.dataset.b ? null : b.dataset.b;
-      row.querySelectorAll("[data-b]").forEach((x) => x.classList.toggle("on", x.dataset.b === pick[k]));
-    }));
+    <div class="row"><button class="btn ghost" data-x>晚點再說</button><button class="btn primary" data-go ${ok ? "" : "disabled"}>${ok ? "不等了，先出發" : `還差 ${10 - e} 點`}</button></div>`, (s, close) => {
+    const SLOT = { food: { label: "便當", icon: "🍱", items: BAG.food }, gear: { label: "行李", icon: "🎒", items: BAG.gear } };
+    let choosing = null, busy = false;
+    const souvenirPick = () => { const pool = ACCESSORIES.filter((i) => !isUnlocked(i.id, state.unlocks) && i.unlock.type !== "default"); return pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null; };
+    const started = (byMe) => { close(); toast(api.mode === "demo" ? "🧳 便當和行李都準備好了，出發！（示範模式 2 分鐘後回來）" : "🧳 便當和行李都準備好了，兩位島民出發囉！"); if (byMe) api.notify("trip_start").catch(() => {}); refresh(); };
+    const draw = () => {
+      const box = s.querySelector("#packBox"); if (!box) return;
+      if (state.trip) { close(); toast("🧳 兩位島民出發了！"); return; }
+      const p = state.pack || {};
+      const mine = p.food_by === "me" ? "food" : p.gear_by === "me" ? "gear" : null;
+      const free = ["food", "gear"].filter((k) => !p[k + "_by"]);
+      const slot = mine || choosing || (free.length === 1 ? free[0] : null);
+      const card = (k) => { const it = BAG_ITEM[p[k]], who = p[k + "_by"];
+        return `<div class="pack-slot ${it ? "done" : ""}"><span class="pk-ic">${it ? it.emoji : SLOT[k].icon}</span><span><b>${SLOT[k].label}</b><br><span class="muted small">${it ? `${esc(it.name)}・${who === "me" ? "你準備的" : esc(pname()) + " 準備的"}` : "還沒準備"}</span></span></div>`; };
+      let body;
+      if (!slot) body = `<p class="pk-q">你要負責準備哪一樣？另一樣交給 ${esc(pname())}</p><div class="row"><button class="btn" data-choose="food">🍱 我來準備便當</button><button class="btn" data-choose="gear">🎒 我來準備行李</button></div>`;
+      else {
+        const other = slot === "food" ? "gear" : "food";
+        const head = mine ? (p[other] ? "" : `等 ${esc(pname())} 準備${SLOT[other].label}…兩樣都準備好就會自動出發`) : p[other] ? `${esc(pname())} 準備好${SLOT[other].label}了，換你準備${SLOT[slot].label}` : `你負責準備${SLOT[slot].label}`;
+        body = `${head ? `<p class="pk-q">${head}</p>` : ""}<div class="bag-row">${SLOT[slot].items.map((x) => `<button class="bag-opt ${p[slot] === x.id ? "on" : ""}" data-b="${x.id}"><span>${x.emoji}</span>${x.name}</button>`).join("")}</div>
+          ${!mine && !p[other] && free.length === 2 ? `<button class="linkish" data-choose="">換成準備${SLOT[other].label}</button>` : ""}`;
+      }
+      box.innerHTML = `<p class="snd-h">🎒 出發準備（帶的東西不同，路上會遇到不同的夥伴）</p><div class="pack-slots">${card("food")}${card("gear")}</div>${body}`;
+      box.querySelectorAll("[data-choose]").forEach((b) => b.onclick = () => { choosing = b.dataset.choose || (slot === "food" ? "gear" : "food"); draw(); });
+      box.querySelectorAll("[data-b]").forEach((b) => b.onclick = async () => {
+        if (busy) return; busy = true;
+        try {
+          const item = p[slot] === b.dataset.b && mine ? "" : b.dataset.b;
+          const r = await api.packItem(slot, item, souvenirPick(), pickChallenges());
+          if (r?.started) return started(true);
+          if (item) api.notify("pack").catch(() => {});
+          await refresh();
+        } catch (e) { toast(e.message); await refresh(); }
+        finally { busy = false; }
+      });
+    };
+    const onRefresh = () => { if (!s.isConnected) return document.removeEventListener("ci-refresh", onRefresh); draw(); };
+    document.addEventListener("ci-refresh", onRefresh);
+    draw();
     s.querySelector("#palBook").onclick = openPalBook;
     s.querySelector("[data-x]").onclick = close;
-    s.querySelector("[data-go]").onclick = () => {
-      close();
-      const pool = ACCESSORIES.filter((i) => !isUnlocked(i.id, state.unlocks) && i.unlock.type !== "default");
-      const souvenir = pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null;
-      const bag = [pick.food, pick.tool].filter(Boolean);
-      act(() => api.startTrip("?", souvenir, pickChallenges(), bag), api.mode === "demo" ? "🧳 出發了！路上有小選擇等你們決定（示範模式 2 分鐘後回來）" : "🧳 兩位島民出發了！路上有小選擇等你們決定");
+    s.querySelector("[data-go]").onclick = async () => {
+      const p = state.pack || {};
+      if (!p.food && !p.gear && !confirm("便當和行李都還沒準備，要直接出發嗎？")) return;
+      try { await api.departNow(souvenirPick(), pickChallenges()); started(true); } catch (e) { toast(e.message); }
     };
   });
 }
@@ -293,7 +322,7 @@ async function openPalBook() {
   const count = (id) => met.filter((x) => x === id).length;
   const seen = COMPANIONS.filter((c) => count(c.id)).length;
   sheet(`<h3>🐾 旅途夥伴圖鑑 ${seen}/${COMPANIONS.length}</h3>
-    <p class="muted small">出門前帶的便當和小道具，會影響路上遇到誰。還沒遇過的夥伴，這裡有一點小提示。</p>
+    <p class="muted small">出門前準備的便當和行李，會影響路上遇到誰。還沒遇過的夥伴，這裡有一點小提示。</p>
     <div class="pal-grid">${COMPANIONS.map((c) => { const n = count(c.id); return `<div class="pal ${n ? "" : "unknown"}">
       <svg viewBox="0 0 100 100">${companionArt(c.id)}</svg><b>${n ? esc(c.name) : "？？？"}</b>
       <span class="muted small">${n ? `遇見過 ${n} 次・喜歡 ${c.likes.map((l) => BAG_ITEM[l]?.emoji || "").join("")}` : esc(c.hint)}</span></div>`; }).join("")}</div>
@@ -928,6 +957,7 @@ async function refresh() {
   if (!typing) render();
   if (state.couple) { preloadHug(); handlePokes(); }
   if (state.couple) { giftCheck(); unlockCheck(); }
+  document.dispatchEvent(new Event("ci-refresh"));
 }
 async function boot() {
   try {
