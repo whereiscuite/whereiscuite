@@ -1,5 +1,6 @@
 // 2.0 新頁面：交換日記（含今日一問）、生活（共用清單・行事曆與排班・今晚吃什麼）
 import { taipeiDateStr } from "./questions.js";
+import { drawLedger } from "./ledger.js";
 import { FOOD_DEFAULTS } from "./data.js";
 
 export const DIARY_MOODS = [
@@ -202,6 +203,7 @@ export async function renderLife(v, ctx) {
   const { esc } = ctx;
   v.innerHTML = `<header class="topbar"><div class="seg mseg">
       <button data-l="lists" class="${lifeTab === "lists" ? "on" : ""}">清單</button>
+      <button data-l="ledger" class="${lifeTab === "ledger" ? "on" : ""}">記帳</button>
       <button data-l="save" class="${lifeTab === "save" ? "on" : ""}">存錢</button>
       <button data-l="food" class="${lifeTab === "food" ? "on" : ""}">吃什麼</button></div></header><div id="lbody" class="muted pad">整理中…</div>`;
   v.querySelectorAll("[data-l]").forEach((b) => b.onclick = () => { lifeTab = b.dataset.l; renderLife(v, ctx); });
@@ -210,6 +212,7 @@ export async function renderLife(v, ctx) {
     box.className = "";
     if (lifeTab === "lists") await drawLists(box, ctx, again);
     else if (lifeTab === "save") await drawSavings(box, ctx, again);
+    else if (lifeTab === "ledger") await drawLedger(box, ctx, again);
     else await drawFood(box, ctx, again);
   } catch (e) { box.innerHTML = `<div class="card muted">讀取失敗：${esc(e.message)}</div>`; }
 }
@@ -336,13 +339,13 @@ async function drawSavings(box, ctx, again) {
     const total = g.entries.reduce((a, e) => a + e.amount, 0), mine = g.entries.filter((e) => e.mine).reduce((a, e) => a + e.amount, 0);
     const pct = total / g.target, reached = total >= g.target;
     return `<div class="card goal ${g.done_at ? "done" : ""}">
-      <div class="lhead"><b>${esc(g.icon)} ${esc(g.title)}</b>${g.done_at ? `<span class="pill o-both">達成</span>` : ""}<button class="del" data-dg="${g.id}" aria-label="刪除目標">×</button></div>
+      <div class="lhead"><b>${esc(g.icon)} ${esc(g.title)}</b>${g.done_at ? `<span class="pill o-both">達成</span>` : `<button class="pill fundtag ${g.is_trip_fund ? "on" : ""}" data-fund="${g.id}">${g.is_trip_fund ? "✈️ 旅行預算基金" : "設為旅行基金"}</button>`}<button class="del" data-dg="${g.id}" aria-label="刪除目標">×</button></div>
       <div class="goal-main"><div class="jar">${jarSVG(pct)}</div>
         <div class="goal-num"><div class="big">${money(total)}</div><div class="muted small">目標 ${money(g.target)}・${Math.floor(Math.min(1, pct) * 100)}%</div>
           <div class="split"><i class="o-me" style="width:${total > 0 ? Math.max(0, (mine / total) * 100) : 0}%"></i><i class="o-them" style="width:${total > 0 ? Math.max(0, ((total - mine) / total) * 100) : 0}%"></i></div>
           <div class="muted small">你 ${money(mine)}・${esc(pname())} ${money(total - mine)}</div></div></div>
       ${g.done_at ? "" : `<div class="row">${reached ? `<button class="btn primary" data-fin="${g.id}">🎉 目標達成</button>` : ""}<button class="btn ${reached ? "" : "primary"}" data-add="${g.id}">🐷 存一筆</button></div>`}
-      ${g.entries.length ? `<ul class="uplist saves">${g.entries.slice(0, 5).map((e) => `<li><span class="when">${esc(String(e.at).slice(5, 10).replace("-", "/"))}</span><span class="pill ${e.mine ? "o-me" : "o-them"}">${e.mine ? "你" : esc(pname())}</span><span class="${e.amount < 0 ? "neg" : ""}">${e.amount < 0 ? "−" : "+"}${money(Math.abs(e.amount))}</span><span class="muted small">${esc(e.note)}</span>${e.mine && !g.done_at ? `<button class="del sm" data-ds="${e.id}" aria-label="刪除這筆">×</button>` : ""}</li>`).join("")}</ul>` : `<p class="muted small">還沒有存入紀錄，第一筆就從今天開始吧。</p>`}
+      ${g.entries.length ? `<ul class="uplist saves">${g.entries.slice(0, 5).map((e) => `<li><span class="when">${esc(String(e.at).slice(5, 10).replace("-", "/"))}</span><span class="pill ${e.mine ? "o-me" : "o-them"}">${e.mine ? "你" : esc(pname())}</span><span class="${e.amount < 0 ? "neg" : ""}">${e.amount < 0 ? "−" : "+"}${money(Math.abs(e.amount))}</span><span class="muted small">${esc(e.note)}</span>${e.mine && !g.done_at && !/^(記帳結餘|旅行花費)/.test(e.note || "") ? `<button class="del sm" data-ds="${e.id}" aria-label="刪除這筆">×</button>` : ""}</li>`).join("")}</ul>` : `<p class="muted small">還沒有存入紀錄，第一筆就從今天開始吧。</p>`}
     </div>`;
   };
   box.innerHTML = (active.length ? active.map(card).join("") : `<div class="card center"><div class="big-emoji">🐷</div><p>一起為一個目標存錢：旅行、新家、想買的東西。兩個人存的都會放進同一個存錢罐。</p></div>`)
@@ -374,6 +377,10 @@ async function drawSavings(box, ctx, again) {
       close(); run(() => api.addSaving(b.dataset.add, sign * a, s.querySelector("#nt").value.trim()), sign > 0 ? "存進去了 🐷" : "記下來了");
     };
   }));
+  box.querySelectorAll("[data-fund]").forEach((b) => b.onclick = () => {
+    const g = goals.find((x) => x.id === b.dataset.fund);
+    run(() => api.setTripFund(g.is_trip_fund ? null : g.id), g.is_trip_fund ? "取消旅行基金了" : `「${g.title}」變成旅行預算基金了，記帳時可以直接從這裡扣 ✈️`);
+  });
   box.querySelectorAll("[data-ds]").forEach((b) => b.onclick = () => run(() => api.deleteSaving(b.dataset.ds)));
   box.querySelectorAll("[data-fin]").forEach((b) => b.onclick = () => run(() => api.finishGoal(b.dataset.fin), "🎉 一起達成了！"));
   box.querySelectorAll("[data-dg]").forEach((b) => b.onclick = () => {
