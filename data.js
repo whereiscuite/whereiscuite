@@ -236,7 +236,7 @@ function demoApi() {
         .map((e) => ({ ...e, mine: e.created_by === me(), paidByMe: e.paid_by === me() }));
     },
     async ledgerDebts() {
-      return (db.ledger || []).filter((e) => e.scope === "shared" && (e.kind === "expense" || e.kind === "settle") && !e.goal_id).map((e) => ({ kind: e.kind, amount: e.amount, split: e.split, byMe: e.paid_by === me() }));
+      return (db.ledger || []).filter((e) => e.scope === "shared" && (e.kind === "expense" || e.kind === "settle") && !e.goal_id).map((e) => ({ kind: e.kind, amount: e.amount, split: e.split, owed: e.owed ?? null, byMe: e.paid_by === me() }));
     },
     async saveLedger(id, p) {
       db.ledger ??= [];
@@ -260,6 +260,7 @@ function demoApi() {
       db.ledger.push({ id: id || uid(), created_by: old?.created_by || me(), kind, scope, private: scope === "personal" && p.private !== false, amount: amt,
         category: p.category || "other", note: (p.note || "").slice(0, 60), day: p.day || taipeiDateStr(),
         paid_by: scope === "personal" ? me() : p.paidBy === "partner" ? other() : me(), split: scope === "personal" ? "payer" : p.split || "half",
+        owed: scope === "shared" && (kind === "expense" || kind === "settle") ? (goal && kind === "expense" ? 0 : Math.max(0, Math.min(amt, Math.round(Number(p.owed ?? (kind === "settle" ? amt : p.split === "other" ? amt : p.split === "payer" ? 0 : amt / 2)))))) : null,
         goal_id: goal, saving_id: sid, created_at: nowIso() });
       save();
     },
@@ -489,8 +490,8 @@ async function supabaseApi() {
       return rows.map((e) => ({ ...e, mine: e.created_by === myId, paidByMe: e.paid_by === myId }));
     },
     async ledgerDebts() {
-      const rows = must(await sb.from("ledger_entries").select("kind, amount, paid_by, split").eq("couple_id", cid).eq("scope", "shared").in("kind", ["expense", "settle"]).is("goal_id", null));
-      return rows.map((e) => ({ kind: e.kind, amount: e.amount, split: e.split, byMe: e.paid_by === myId }));
+      const rows = must(await sb.from("ledger_entries").select("kind, amount, paid_by, split, owed").eq("couple_id", cid).eq("scope", "shared").in("kind", ["expense", "settle"]).is("goal_id", null));
+      return rows.map((e) => ({ kind: e.kind, amount: e.amount, split: e.split, owed: e.owed, byMe: e.paid_by === myId }));
     },
     async saveLedger(id, p) {
       const { paidBy, ...rest } = p;
