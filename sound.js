@@ -8,19 +8,17 @@ export const AMBIENTS = [
   { id: "fire", emoji: "🔥", name: "營火" },
   { id: "night", emoji: "🌙", name: "夜晚蟲鳴" },
 ];
-export const TIMERS = [0, 15, 30, 60];
 
-let cfg = { music: false, amb: "off", vol: 0.6, timer: 0 };
+let cfg = { music: false, amb: "off", vol: 0.6 };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch {}
 const saveCfg = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} };
 
 let ctx = null, master, musicBus, ambBus, verb, noiseW, noiseP, noiseB;
-let musicGen = null, ambGen = null, ambKind = null, timerId = null, stopAt = 0, paused = false;
+let musicGen = null, ambGen = null, ambKind = null, timerId = null, paused = false;
 let weatherNow = () => ({ kind: "clear", phase: "day" });
 
 export const soundCfg = () => ({ ...cfg });
 export const soundOn = () => !paused && (cfg.music || cfg.amb !== "off");
-export const sleepLeft = () => (stopAt && !paused ? Math.max(0, Math.ceil((stopAt - Date.now()) / 60e3)) : 0);
 export function setWeatherSource(fn) { weatherNow = fn; }
 
 // ---------- 基本零件 ----------
@@ -236,7 +234,6 @@ function resolveAmb() {
 }
 function tick() {
   if (!ctx) return;
-  if (stopAt && Date.now() >= stopAt) { stopAt = 0; paused = true; apply(); onChange(); return; }
   const h = ctx.currentTime + 1.6;
   musicGen?.step(h); ambGen?.step(h);
 }
@@ -271,12 +268,11 @@ function apply() {
 export function setSound(patch) {
   Object.assign(cfg, patch); saveCfg();
   if ("music" in patch || "amb" in patch) paused = false;
-  if ("music" in patch || "amb" in patch || "timer" in patch) stopAt = cfg.timer ? Date.now() + cfg.timer * 60e3 : 0;
   apply(); onChange();
 }
 export function toggleSound() {
-  if (soundOn()) { paused = true; stopAt = 0; }
-  else { paused = false; if (!cfg.music && cfg.amb === "off") { cfg.music = true; cfg.amb = "auto"; saveCfg(); } stopAt = cfg.timer ? Date.now() + cfg.timer * 60e3 : 0; }
+  if (soundOn()) paused = true;
+  else { paused = false; if (!cfg.music && cfg.amb === "off") { cfg.music = true; cfg.amb = "auto"; saveCfg(); } }
   apply(); onChange();
 }
 // 天氣或日夜變了，「跟著天氣」就換聲音
@@ -289,7 +285,7 @@ export function initSound() {
   const go = (e) => {
     removeEventListener("pointerdown", go, true);
     if (e.target?.closest?.("#soundBtn")) return; // 點的就是聲音按鈕：交給按鈕自己處理
-    paused = false; stopAt = cfg.timer ? Date.now() + cfg.timer * 60e3 : 0; apply(); onChange();
+    paused = false; apply(); onChange();
   };
   addEventListener("pointerdown", go, true);
 }

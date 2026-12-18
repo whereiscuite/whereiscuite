@@ -4,12 +4,13 @@ import { ACCESSORIES, ITEM, SLOT_TABS, THEME_TABS, WISH_CATEGORIES, MOOD_PRESETS
   isUnlocked, pendingUnlocks, wishUnlocks, applyMood, resonance, normalizeOutfit, normalizeUnlocks, normalizeMood,
   PRESET_OUTFITS, PRESET, presetUnlocked, CHARACTERS } from "./assetsPack.js";
 import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
+import { FACES } from "./dressup.js";
 import { taipeiDateStr } from "./questions.js";
 import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar } from "./pages2.js";
 import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip } from "./travel.js";
 import { CITIES, WX, getWeather, cachedWeather, phaseOf, wxIcon } from "./weather.js";
 import { pushSupported, pushPermission, currentSub, enablePush, disablePush, wrapNotify } from "./push.js";
-import { AMBIENTS, TIMERS, soundCfg, soundOn, sleepLeft, setSound, toggleSound, refreshSoundAuto, initSound, setWeatherSource, onSoundChange } from "./sound.js";
+import { AMBIENTS, soundCfg, soundOn, setSound, toggleSound, refreshSoundAuto, initSound, setWeatherSource, onSoundChange } from "./sound.js";
 import { setDrive, driveOn, drivePing, driveUpload, driveGet, enqueueOriginal, flushOriginals } from "./drive.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -149,11 +150,11 @@ function renderIsland(v) {
     ${skies.html}
     ${away ? `<div class="away-wrap"><div class="away-status">${awayChip(mineI.name, myS, true)}${theirI ? awayChip(theirI.name, theirS, false) : ""}</div>
       <button class="away-sign" id="awaySign">${SIGN_SVG}<b>🧳 ${names} 去旅行了</b><small>${etaText(trip.returns_at)}</small></button></div>` : `${theirI ? `<button class="islander partner" id="partnerI">${bubble(theirS, "them")}
-        ${avatarSVG(theirI.species, theirI.variant, theirI.outfit, moodOf(state.partner.id), { withScene: false })}
+        ${avatarSVG(theirI.species, theirI.variant, theirI.outfit, moodOf(state.partner.id), { withScene: false, face: tempFace("partner") })}
         <span class="tag">${esc(theirI.name)}</span></button>`
       : `<div class="islander partner waiting"><div class="bubble">等另一半登島中…</div></div>`}
     <button class="islander me" id="myI">${bubble(myS, "me")}
-      ${avatarSVG(mineI.species, mineI.variant, mineI.outfit, moodOf(state.me.id), { withScene: false })}
+      ${avatarSVG(mineI.species, mineI.variant, mineI.outfit, moodOf(state.me.id), { withScene: false, face: tempFace("me") })}
       <span class="tag">${esc(mineI.name)}</span></button>`}
     ${reso && !away ? effectHTML(reso) : ""}
   </section>
@@ -177,8 +178,8 @@ function renderIsland(v) {
   $("#quizBanner")?.addEventListener("click", openQuiz);
   $("#myStatusChip")?.addEventListener("click", openStatus);
   $("#pokeBtn").onclick = doPoke;
-  $("#myI")?.addEventListener("click", () => openWardrobe("self"));
-  $("#partnerI")?.addEventListener("click", () => openWardrobe("partner"));
+  $("#myI")?.addEventListener("click", () => { flashFace("me", "happy", 1400); setTimeout(() => openWardrobe("self"), 450); });
+  $("#partnerI")?.addEventListener("click", () => { flashFace("partner", "happy", 1400); setTimeout(() => openWardrobe("partner"), 450); });
   v.querySelector(".mailbox")?.addEventListener("click", () => { tab = "memories"; render(); });
   $("#snap").onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
@@ -328,7 +329,7 @@ async function doPoke() {
     await api.poke();
     navigator.vibrate?.(30);
     await refresh();
-    if (!pokeHugged) document.querySelector(".islander.me")?.classList.add("poking");
+    if (!pokeHugged) { document.querySelector(".islander.me")?.classList.add("poking"); flashFace("me", "wink", 1300); }
     api.notify(pokeHugged ? "hug" : "poke").catch(() => {});
     if (!pokeHugged) toast(`👉 戳了 ${pname()} 一下，15 秒內對方也戳你就會貼貼`);
   } catch (e) { toast("出了點問題：" + e.message); }
@@ -351,10 +352,40 @@ function handlePokes() {
   } else if (theirs && seen(kP) !== theirs.id && Date.now() - Date.parse(theirs.at) < 120e3) {
     mark(kP, theirs.id);
     document.querySelector(".islander.partner")?.classList.add("wiggle");
+    flashFace("me", "surprised", 1800); flashFace("partner", "wink", 1500);
     navigator.vibrate?.(80);
     toast(`👉 ${pname()} 戳了你一下，15 秒內戳回去就會貼貼`, 4000);
   }
 }
+
+// ---------- 表情：互動反應、平常的小動作 ----------
+const temp = { me: null, partner: null };
+function tempFace(who) { const t = temp[who]; return t && t.until > Date.now() ? t.face : null; }
+function redrawAvatar(who) {
+  const svg = document.querySelector(`.islander.${who} > svg.avatar`);
+  const isl = who === "me" ? islanderOf(state.me.id) : state.partner && islanderOf(state.partner.id);
+  if (!svg || !isl) return;
+  const uid = who === "me" ? state.me.id : state.partner.id;
+  svg.outerHTML = avatarSVG(isl.species, isl.variant, isl.outfit, moodOf(uid), { withScene: false, face: tempFace(who) });
+}
+function flashFace(who, face, ms) {
+  if (tab !== "island") return;
+  const t = { face, until: Date.now() + ms };
+  temp[who] = t; redrawAvatar(who);
+  setTimeout(() => { if (temp[who] === t) { temp[who] = null; redrawAvatar(who); } }, ms);
+}
+setInterval(() => {
+  if (!state?.couple || tab !== "island" || document.hidden || document.querySelector(".sheet-wrap, .scene.hugging, .away-wrap")) return;
+  if (Math.random() > 0.3) return;
+  const who = state.partner && Math.random() < 0.5 ? "partner" : "me";
+  if (temp[who]) return;
+  const r = Math.random();
+  if (r < 0.45) {
+    const el = document.querySelector(`.islander.${who}`);
+    el?.classList.add("tilt"); setTimeout(() => el?.classList.remove("tilt"), 1900);
+  } else if (r < 0.75) flashFace(who, "yawn", 2200);
+  else flashFace(who, "wink", 900);
+}, 7000);
 
 // ---------- 背景聲音 ----------
 setWeatherSource(() => { const me = state?.weather?.me || (state && wxOf("me")); return { kind: me?.kind || "clear", phase: phaseOf(me) }; });
@@ -369,20 +400,14 @@ function openSound() {
     <label class="switch"><input type="checkbox" id="sMusic"> 🎼 音樂盒<span class="muted small">輕輕的八音盒旋律，每次都不太一樣</span></label>
     <p class="snd-h">環境聲</p><div class="snd-grid" id="sAmb"></div>
     <label class="snd-vol">🔈<input type="range" id="sVol" min="0" max="100">🔊</label>
-    <p class="snd-h">睡眠定時</p><div class="snd-grid t" id="sTimer"></div>
-    <p class="muted small" id="sLeft"></p>
     <button class="btn ghost wide" data-x>好</button>`, (s, close) => {
     const draw = () => {
       const c = soundCfg();
       s.querySelector("#sPlay").textContent = soundOn() ? "⏸ 暫停" : "▶ 播放";
       s.querySelector("#sMusic").checked = c.music;
       s.querySelector("#sAmb").innerHTML = AMBIENTS.map((x) => `<button class="snd-opt ${c.amb === x.id ? "on" : ""}" data-a="${x.id}"><span>${x.emoji}</span>${x.name}</button>`).join("");
-      s.querySelector("#sTimer").innerHTML = TIMERS.map((m) => `<button class="snd-opt ${c.timer === m ? "on" : ""}" data-t="${m}">${m ? m + " 分鐘" : "不限"}</button>`).join("");
       s.querySelector("#sVol").value = Math.round(c.vol * 100);
-      const left = sleepLeft();
-      s.querySelector("#sLeft").textContent = left ? `大約 ${left} 分鐘後會慢慢停下來` : "";
       s.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => setSound({ amb: b.dataset.a }));
-      s.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => setSound({ timer: Number(b.dataset.t) }));
     };
     s.querySelector("#sPlay").onclick = toggleSound;
     s.querySelector("#sMusic").onchange = (e) => setSound({ music: e.target.checked });
@@ -419,7 +444,7 @@ async function playHug(sc) {
   try { if (h) url = URL.createObjectURL(await hugBlob(h.src)); } catch {}
   sc = document.querySelector(".scene") || sc; // 等待下載時畫面可能已重畫
   if (!url) { // 沒有對應動畫時，用原本的愛心效果
-    sc.classList.add("hug");
+    sc.classList.add("hug"); flashFace("me", "shy", 3600); flashFace("partner", "shy", 3600);
     sc.insertAdjacentHTML("beforeend", `<div class="hug-hearts">${Array.from({ length: 7 }, (_, i) => `<span style="--i:${i}">${HEART}</span>`).join("")}</div>`);
     setTimeout(() => { sc.classList.remove("hug"); sc.querySelector(".hug-hearts")?.remove(); }, 3200);
     return;
@@ -434,7 +459,7 @@ async function playHug(sc) {
   setTimeout(() => el.classList.add("out"), 5000);
   setTimeout(() => {
     el.remove(); URL.revokeObjectURL(url);
-    if (hugEl === el) { hugEl = null; document.querySelector(".scene")?.classList.remove("hugging"); }
+    if (hugEl === el) { hugEl = null; document.querySelector(".scene")?.classList.remove("hugging"); flashFace("me", "shy", 4000); flashFace("partner", "shy", 4000); }
   }, 5600);
 }
 let hugEl = null;
@@ -520,7 +545,11 @@ async function setStatus(emoji, text, mood) {
 }
 function openStatus() {
   const mine = islanderOf(state.me.id);
+  const curFace = mine.outfit?._face || "auto";
+  const faceChip = (k, label, face) => `<button class="face-chip ${curFace === k ? "on" : ""}" data-f="${k}">${avatarSVG(mine.species, mine.variant, {}, null, { withScene: false, face, view: "42 34 116 100" })}<span>${label}</span></button>`;
   sheet(`<h3>現在的你</h3>
+    <div class="field-label">表情<span class="muted small">（選「自動」會跟著心情變）</span></div>
+    <div class="face-row">${faceChip("auto", "自動", null)}${Object.entries(FACES).map(([k, n]) => faceChip(k, n, k)).join("")}</div>
     <div class="field-label">心情${mine.auto_mood ? "（會自動換上對應穿搭）" : ""}</div>
     <div class="status-grid">${Object.entries(MOOD_PRESETS).map(([k, m]) => `<button class="chip" data-m="${k}">${m.emoji} ${m.text}</button>`).join("")}</div>
     <div class="field-label">其他</div>
@@ -528,6 +557,11 @@ function openStatus() {
     <div class="row"><input class="input" id="ce" maxlength="2" placeholder="😊" style="width:56px"><input class="input" id="ct" maxlength="16" placeholder="自訂一句話"><button class="btn primary" id="cs">好</button></div>`,
   (s, close) => {
     s.querySelectorAll(".chip[data-m]").forEach((b) => b.onclick = () => { const m = MOOD_PRESETS[b.dataset.m]; close(); act(() => setStatus(m.emoji, m.text, b.dataset.m)); });
+    s.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => {
+      const outfit = { ...mine.outfit };
+      if (b.dataset.f === "auto") delete outfit._face; else outfit._face = b.dataset.f;
+      close(); act(() => api.dressSelf({ outfit }), b.dataset.f === "auto" ? "表情會跟著心情變 ✨" : `換成「${FACES[b.dataset.f]}」的表情了`);
+    });
     s.querySelectorAll(".chip[data-e]").forEach((b) => b.onclick = () => { close(); act(() => setStatus(b.dataset.e, b.dataset.t, null)); });
     s.querySelector("#cs").onclick = () => {
       const t = s.querySelector("#ct").value.trim(); if (!t) return;

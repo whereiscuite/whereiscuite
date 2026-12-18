@@ -158,7 +158,7 @@ export const fixId = (id) => (ITEM[id] ? id : LEGACY[id] || null);
 export function normalizeOutfit(o = {}) {
   const out = {};
   for (const s of SLOT_KEYS) { const id = fixId(o[s]); if (id && ITEM[id].slot === s) out[s] = id; }
-  for (const k of ["_manualOutfit", "_moodBase", "_preset"]) if (o[k]) out[k] = o[k];
+  for (const k of ["_manualOutfit", "_moodBase", "_preset", "_face"]) if (o[k]) out[k] = o[k];
   return out;
 }
 export const normalizeUnlocks = (list = []) => list.map((u) => ({ ...u, item_id: fixId(u.item_id) })).filter((u) => u.item_id);

@@ -5,15 +5,15 @@ import { layerParts, sceneArt, thumbArt } from "./dressup.js";
 
 const moodCls = (mood) => (mood === "miss_you" ? "char breathe" : mood === "sleeping" || mood === "calm_down" ? "char sway" : "char");
 
-export function avatarInner(species, variant, outfit = {}, mood = null, withScene = true) {
+export function avatarInner(species, variant, outfit = {}, mood = null, withScene = true, face = null) {
   const get = (s) => (ITEM[outfit[s]] && ITEM[outfit[s]].slot === s ? outfit[s] : undefined);
   const o = { headwear: get("headwear"), outfit: get("outfit"), prop: get("prop"), base: get("base") };
   const scene = withScene ? sceneArt(ITEM[get("scene")] || ITEM.scene_meadow) : "";
-  const { back, char, zz } = layerParts(charOf(species).id, o, mood);
+  const { back, char, zz } = layerParts(charOf(species).id, { ...o, _face: outfit?._face }, mood, face);
   return `${scene}${back}<g class="${moodCls(mood)}">${char}</g>${zz}`;
 }
-export function avatarSVG(species, variant, outfit, mood, { withScene = true, size = null, cls = "" } = {}) {
-  return `<svg class="avatar ${cls}" viewBox="0 0 200 200" ${size ? `width="${size}" height="${size}"` : ""} aria-hidden="true">${avatarInner(species, variant, outfit, mood, withScene)}</svg>`;
+export function avatarSVG(species, variant, outfit, mood, { withScene = true, size = null, cls = "", face = null, view = "0 0 200 200" } = {}) {
+  return `<svg class="avatar ${cls}" viewBox="${view}" ${size ? `width="${size}" height="${size}"` : ""} aria-hidden="true">${avatarInner(species, variant, outfit, mood, withScene, face)}</svg>`;
 }
 
 // 衣櫃圓形卡片裡的插圖

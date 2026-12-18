@@ -52,9 +52,15 @@ function charBack(sp) {
 }
 
 // 頭＋臉（耳朵在頭的後面）
-function charHead(sp, mood) {
+// 表情：心情自動對應，也可以自己挑或在互動時短暫變化
+export const FACES = {
+  normal: "平常", happy: "開心", love: "愛心眼", excited: "閃亮亮", shy: "害羞", wink: "眨眼",
+  surprised: "驚訝", focus: "認真", pout: "嘟嘴", sad: "委屈", hungry: "嘴饞", sleepy: "想睡",
+};
+export const MOOD_FACE = { busy: "focus", hungry: "hungry", sleeping: "sleepy", miss_you: "love", going_out: "happy", calm_down: "pout" };
+const BLINKS = new Set(["normal", "hungry", "focus", "surprised", "sad"]);
+function charHead(sp, face) {
   const c = ART_CHARACTERS[sp];
-  const sleepy = mood === "sleeping";
   let h = ears(sp);
   h += head(c.fur);
 
@@ -62,19 +68,41 @@ function charHead(sp, mood) {
   if (sp === "bear") h += `<ellipse cx="100" cy="106" rx="20" ry="14" fill="${c.light}"/>`;
   if (sp === "dog") h += `<path d="M84 62 C88 52 112 52 116 62 C110 66 90 66 84 62 Z" fill="${c.ear}" opacity=".55"/><ellipse cx="100" cy="106" rx="19" ry="13.5" fill="${c.light}"/>` + dogEars();
   // 臉
-  const eyeL = sp === "rabbit" ? 85 : 84, eyeR = 200 - eyeL, ey = 94;
-  let eyes;
-  if (sleepy) eyes = `<path d="M${eyeL - 6} ${ey} q6 5 12 0 M${eyeR - 6} ${ey} q6 5 12 0" stroke="${INK}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
-  else if (sp === "cat") eyes = `<path d="M${eyeL - 6} ${ey + 1} q6 -6 12 0 M${eyeR - 6} ${ey + 1} q6 -6 12 0" stroke="${INK}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
-  else eyes = `<ellipse cx="${eyeL}" cy="${ey}" rx="3.6" ry="4.4" fill="#4A433E"/><ellipse cx="${eyeR}" cy="${ey}" rx="3.6" ry="4.4" fill="#4A433E"/><circle cx="${eyeL + 1.2}" cy="${ey - 1.5}" r="1.2" fill="#fff"/><circle cx="${eyeR + 1.2}" cy="${ey - 1.5}" r="1.2" fill="#fff"/>`;
-  const ny = 101;
+  const L = sp === "rabbit" ? 85 : 84, R = 200 - L, ey = 94, ny = 101;
+  const ln = (d, w = 2.4) => `<path d="${d}" stroke="${INK}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const dot = (x, rx = 3.6, ry = 4.4, y = ey) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#4A433E"/><circle cx="${x + 1.2}" cy="${y - 1.5}" r="${Math.min(rx, ry) * 0.34}" fill="#fff"/>`;
+  const arcUp = (x) => `M${x - 6} ${ey + 1} q6 -6 12 0`;
+  const arcDown = (x) => `M${x - 6} ${ey} q6 5 12 0`;
+  const heart = (x) => `<path d="M${x} ${ey + 5} C${x - 9} ${ey - 1} ${x - 5} ${ey - 8} ${x} ${ey - 3} C${x + 5} ${ey - 8} ${x + 9} ${ey - 1} ${x} ${ey + 5} Z" fill="#E06C75" stroke="#B85460" stroke-width="1"/>`;
+  const star = (x) => `<path d="M${x} ${ey - 7} L${x + 2} ${ey - 2} L${x + 7} ${ey} L${x + 2} ${ey + 2} L${x} ${ey + 7} L${x - 2} ${ey + 2} L${x - 7} ${ey} L${x - 2} ${ey - 2} Z" fill="#4A433E"/><circle cx="${x + 1}" cy="${ey - 1}" r="1.1" fill="#fff"/>`;
+  const plain = sp === "cat" ? ln(arcUp(L) + " " + arcUp(R)) : dot(L) + dot(R);
+  const smileW = ln(`M94 ${ny + 4} q3 3.5 6 0 q3 3.5 6 0`, 1.8);
+  const openSmile = `<path d="M93 ${ny + 4} q7 10 14 0 z" fill="#D98A80" ${o(1.6)}/>`;
+  let eyes = plain, mouth = smileW, extra = "", blushOp = 0.55;
+  switch (face) {
+    case "happy": eyes = ln(arcUp(L) + " " + arcUp(R)); mouth = openSmile; break;
+    case "love": eyes = heart(L) + heart(R); mouth = openSmile; blushOp = 0.8; break;
+    case "excited": eyes = star(L) + star(R); mouth = openSmile; break;
+    case "shy": eyes = ln(`M${L - 5} ${ey - 4} l7 4 l-7 4 M${R + 5} ${ey - 4} l-7 4 l7 4`, 2.2); mouth = ln(`M93 ${ny + 6} q2 -2 3.5 0 q1.75 2 3.5 0 q1.75 -2 3.5 0 q1.75 2 3.5 0`, 1.6); blushOp = 0.95;
+      extra = ln(`M62 ${ey + 7} l3 4 M68 ${ey + 6} l3 4 M130 ${ey + 6} l3 4 M136 ${ey + 7} l3 4`, 1.1); break;
+    case "wink": eyes = dot(L) + ln(arcUp(R)); mouth = smileW + `<path d="M101 ${ny + 6} q3 5 6 0 z" fill="#E59A93"/>`; break;
+    case "surprised": eyes = dot(L, 4.6, 5.6) + dot(R, 4.6, 5.6); mouth = `<ellipse cx="100" cy="${ny + 8}" rx="3.6" ry="4.6" fill="#B86A62" ${o(1.4)}/>`; break;
+    case "focus": eyes = dot(L, 3.4, 3.8, ey + 1) + dot(R, 3.4, 3.8, ey + 1); mouth = ln(`M96 ${ny + 6} h8`, 1.8);
+      extra = ln(`M${L - 7} ${ey - 10} l11 3 M${R + 7} ${ey - 10} l-11 3`, 2); break;
+    case "pout": eyes = ln(`M${L - 6} ${ey + 1} h12 M${R - 6} ${ey + 1} h12`) + ln(`M${L - 6} ${ey - 3} q6 -3 12 0 M${R - 6} ${ey - 3} q6 -3 12 0`, 1.2);
+      mouth = ln(`M98 ${ny + 4} q4 2 0 4 q4 2 0 4`, 1.8); blushOp = 0.75; break;
+    case "sad": eyes = dot(L) + dot(R) + `<path d="M${R + 4} ${ey + 5} q2 5 0 7 q-2 -2 0 -7 z" fill="#9CC3E6"/>`;
+      mouth = ln(`M95 ${ny + 8} q5 -5 10 0`, 1.8); extra = ln(`M${L - 7} ${ey - 8} l10 -3 M${R + 7} ${ey - 8} l-10 -3`, 1.8); break;
+    case "hungry": mouth = `<path d="M95 ${ny + 5} q5 7 10 0 z" fill="#D99A90" ${o(1.6)}/><path d="M106 ${ny + 8} q2 5 0 7 q-2 -2 0 -7 z" fill="#BFE0F2"/>`; break;
+    case "sleepy": eyes = ln(arcDown(L) + " " + arcDown(R)); mouth = ln(`M97 ${ny + 6} q3 2 6 0`, 1.6); break;
+    case "yawn": eyes = ln(`M${L - 6} ${ey + 1} q6 -4 12 0 M${R - 6} ${ey + 1} q6 -4 12 0`) ; mouth = `<ellipse cx="100" cy="${ny + 9}" rx="5" ry="6.5" fill="#B86A62" ${o(1.4)}/>`;
+      extra = `<path d="M${R + 6} ${ey + 4} q2 4 0 6 q-2 -2 0 -6 z" fill="#BFE0F2"/>`; break;
+  }
   const nose = sp === "bear" || sp === "dog" ? `<ellipse cx="100" cy="${ny}" rx="5.5" ry="4" fill="${c.nose}"/>` : `<path d="M97 ${ny} h6 l-3 3 z" fill="${c.nose || "#D99A90"}"/>`;
-  const mouth = mood === "hungry"
-    ? `<path d="M95 ${ny + 5} q5 7 10 0 z" fill="#D99A90" ${o(1.6)}/>`
-    : `<path d="M94 ${ny + 4} q3 3.5 6 0 q3 3.5 6 0" stroke="${INK}" stroke-width="1.8" fill="none" stroke-linecap="round"/>`;
-  const blush = `<ellipse cx="70" cy="${ey + 9}" rx="8" ry="4.5" fill="#EBB2A6" opacity=".55"/><ellipse cx="130" cy="${ey + 9}" rx="8" ry="4.5" fill="#EBB2A6" opacity=".55"/>`;
+  const blush = `<ellipse cx="70" cy="${ey + 9}" rx="8" ry="4.5" fill="#EBB2A6" opacity="${blushOp}"/><ellipse cx="130" cy="${ey + 9}" rx="8" ry="4.5" fill="#EBB2A6" opacity="${blushOp}"/>`;
   const whisk = sp === "cat" || sp === "rabbit" ? `<path d="M56 100 h-12 M57 106 h-11 M144 100 h12 M143 106 h11" stroke="${INK}" stroke-width="1.1" opacity=".55" stroke-linecap="round"/>` : "";
-  return h + blush + eyes + nose + mouth + whisk;
+  const blinkable = BLINKS.has(face) && !(sp === "cat" && face === "normal");
+  return h + blush + `<g class="eyes${blinkable ? " blink" : ""}">${eyes}</g>` + extra + nose + mouth + whisk;
 }
 
 // 腳與爪（在衣服之上）
@@ -238,7 +266,13 @@ export function sceneArt(it) {
 }
 
 // 依序疊放的圖層字串（同一個 200×200 座標系）。分成 back（底座）與 char（角色與穿戴）兩段，方便只讓角色做呼吸動畫
-export function layerParts(sp, outfit = {}, mood = null) {
+export function faceOf(outfit = {}, mood = null, face = null) {
+  if (face) return face;
+  if (outfit._face && FACES[outfit._face]) return outfit._face;
+  return MOOD_FACE[mood] || "normal";
+}
+export function layerParts(sp, outfit = {}, mood = null, face = null) {
+  const fc = faceOf(outfit, mood, face);
   const sid = ART_CHARACTERS[sp] ? sp : "cat";
   const k = (slot) => APP_ART[outfit[slot]] || null;
   const h = k("headwear"), ou = k("outfit"), p = k("prop"), b = k("base");
@@ -247,7 +281,7 @@ export function layerParts(sp, outfit = {}, mood = null) {
   const char = [
     charBack(sid),
     ou ? outfitArt(ou) : "",
-    charHead(sid, mood),
+    charHead(sid, fc),
     feet(sid) + paws(sid),
     ou ? overArt(ou) : "",
     p && PROPS[p] ? PROPS[p] : "",
@@ -255,7 +289,7 @@ export function layerParts(sp, outfit = {}, mood = null) {
     h && HATS[h] ? HATS[h].svg : "",
     h && HATS[h] && HATS[h].poke && EARS_CAN_POKE[sid] ? ears(sid) : "",
   ].join("");
-  const zz = mood === "sleeping" ? `<text x="146" y="52" font-size="15" fill="#9AA8C4" font-family="serif" font-weight="700">z z</text>` : "";
+  const zz = fc === "sleepy" ? `<text x="146" y="52" font-size="15" fill="#9AA8C4" font-family="serif" font-weight="700">z z</text>` : "";
   return { back, char, zz };
 }
 
