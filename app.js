@@ -9,6 +9,7 @@ import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar } from "./pages2
 import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip } from "./travel.js";
 import { CITIES, WX, getWeather, cachedWeather, phaseOf, wxIcon } from "./weather.js";
 import { pushSupported, pushPermission, currentSub, enablePush, disablePush, wrapNotify } from "./push.js";
+import { AMBIENTS, TIMERS, soundCfg, soundOn, sleepLeft, setSound, toggleSound, refreshSoundAuto, initSound, setWeatherSource, onSoundChange } from "./sound.js";
 import { setDrive, driveOn, drivePing, driveUpload, driveGet, enqueueOriginal, flushOriginals } from "./drive.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -142,7 +143,7 @@ function renderIsland(v) {
   v.innerHTML = `
   <header class="topbar">
     <div class="days">${days ? `在一起第 <b>${days}</b> 天` : `<span class="muted">到「我們」設定紀念日</span>`}</div>
-    <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button></div>
+    <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button><button class="nourish snd-btn ${soundOn() ? "on" : ""}" id="soundBtn" aria-label="背景聲音">${soundOn() ? "🎵" : "🔇"}</button></div>
   </header>
   <section class="scene ph-${phase} ${back ? "has-mail" : ""}">
     ${skies.html}
@@ -168,6 +169,7 @@ function renderIsland(v) {
   $("#statusBtn").onclick = openStatus;
   $("#closetCount").onclick = () => openWardrobe("self");
   $("#energyBtn").onclick = openTravel;
+  $("#soundBtn").onclick = openSound;
   $("#wx-me").onclick = () => openWeather("me");
   $("#wx-partner")?.addEventListener("click", () => openWeather("partner"));
   $("#awaySign")?.addEventListener("click", openTravel);
@@ -199,6 +201,7 @@ async function updateWeather(force) {
   const w = { me, partner }, changed = JSON.stringify(w) !== JSON.stringify(state.weather);
   state.weather = w;
   if ((changed || force) && tab === "island" && !isTyping()) render();
+  refreshSoundAuto();
 }
 setInterval(() => { if (state.couple && tab === "island" && !isTyping()) { render(); updateWeather(); } }, 10 * 60e3);
 function weatherFx(kind) {
@@ -352,6 +355,46 @@ function handlePokes() {
     toast(`👉 ${pname()} 戳了你一下，15 秒內戳回去就會貼貼`, 4000);
   }
 }
+
+// ---------- 背景聲音 ----------
+setWeatherSource(() => { const me = state?.weather?.me || (state && wxOf("me")); return { kind: me?.kind || "clear", phase: phaseOf(me) }; });
+onSoundChange(() => {
+  const b = $("#soundBtn"); if (b) { b.textContent = soundOn() ? "🎵" : "🔇"; b.classList.toggle("on", soundOn()); }
+  document.dispatchEvent(new Event("ci-sound"));
+});
+function openSound() {
+  sheet(`<h3>🎵 背景聲音</h3>
+    <p class="muted small">只在這支手機播放，聲音都是即時合成的。開著時把 app 切到背景通常也會繼續播。</p>
+    <div class="snd-play"><button class="btn primary wide" id="sPlay"></button></div>
+    <label class="switch"><input type="checkbox" id="sMusic"> 🎼 音樂盒<span class="muted small">輕輕的八音盒旋律，每次都不太一樣</span></label>
+    <p class="snd-h">環境聲</p><div class="snd-grid" id="sAmb"></div>
+    <label class="snd-vol">🔈<input type="range" id="sVol" min="0" max="100">🔊</label>
+    <p class="snd-h">睡眠定時</p><div class="snd-grid t" id="sTimer"></div>
+    <p class="muted small" id="sLeft"></p>
+    <button class="btn ghost wide" data-x>好</button>`, (s, close) => {
+    const draw = () => {
+      const c = soundCfg();
+      s.querySelector("#sPlay").textContent = soundOn() ? "⏸ 暫停" : "▶ 播放";
+      s.querySelector("#sMusic").checked = c.music;
+      s.querySelector("#sAmb").innerHTML = AMBIENTS.map((x) => `<button class="snd-opt ${c.amb === x.id ? "on" : ""}" data-a="${x.id}"><span>${x.emoji}</span>${x.name}</button>`).join("");
+      s.querySelector("#sTimer").innerHTML = TIMERS.map((m) => `<button class="snd-opt ${c.timer === m ? "on" : ""}" data-t="${m}">${m ? m + " 分鐘" : "不限"}</button>`).join("");
+      s.querySelector("#sVol").value = Math.round(c.vol * 100);
+      const left = sleepLeft();
+      s.querySelector("#sLeft").textContent = left ? `大約 ${left} 分鐘後會慢慢停下來` : "";
+      s.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => setSound({ amb: b.dataset.a }));
+      s.querySelectorAll("[data-t]").forEach((b) => b.onclick = () => setSound({ timer: Number(b.dataset.t) }));
+    };
+    s.querySelector("#sPlay").onclick = toggleSound;
+    s.querySelector("#sMusic").onchange = (e) => setSound({ music: e.target.checked });
+    s.querySelector("#sVol").oninput = (e) => setSound({ vol: Number(e.target.value) / 100 });
+    const off = () => document.removeEventListener("ci-sound", draw);
+    document.addEventListener("ci-sound", draw);
+    s.querySelector("[data-x]").onclick = () => { off(); close(); };
+    s.parentElement.querySelector(".sheet-backdrop").addEventListener("click", off);
+    draw();
+  });
+}
+initSound();
 
 // ---------- 貼貼動畫：依兩人的角色挑對應的動畫（左邊是對方、右邊是自己） ----------
 const HUG_SP = { rabbit: "bunny", cat: "cat", bear: "bear", dog: "dog" };

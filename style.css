@@ -420,3 +420,15 @@ a.btn { text-decoration: none; }
 /* 帳篷在角色外後方：右邊的島民（自己）鏡像到右側 */
 .islander .base-tent { transform: translateX(-30px); transform-origin: 100px 0; transform-box: view-box; }
 .islander.me .base-tent { transform: translateX(30px) scaleX(-1); }
+
+/* 背景聲音 */
+.snd-btn.on { background: #F8E3DD; border-color: #E9B9AC; }
+.snd-play { margin: 8px 0 4px; }
+.snd-h { margin: 16px 0 6px; font-size: 14px; color: var(--muted, #8a7b6e); }
+.snd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.snd-grid.t { grid-template-columns: repeat(4, 1fr); }
+.snd-opt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 4px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; font-size: 13px; color: var(--ink); }
+.snd-opt span { font-size: 20px; }
+.snd-opt.on { background: #F8E3DD; border-color: #E2A99B; }
+.snd-vol { display: flex; align-items: center; gap: 8px; margin: 16px 0 4px; }
+.snd-vol input { flex: 1; accent-color: var(--accent); }
