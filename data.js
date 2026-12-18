@@ -166,7 +166,7 @@ function demoApi() {
       }
       for (const s of db.snaps) items.push({ type: "snap", at: s.at, url: s.url, caption: s.caption, mine: s.author === me() });
       items.push(...diaryDays(await this.diaryRange("2000-01-01", "2999-12-31")));
-      for (const t of db.trips) if (t.opened_at) items.push({ type: "postcard", at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0 });
+      for (const t of db.trips) if (t.opened_at) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null });
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
     },
     // ---- 一起戳戳 ----
@@ -177,10 +177,11 @@ function demoApi() {
       if (!back) setTimeout(() => { if (me() !== who) return; db.pokes.push({ id: uid(), from: other(), at: nowIso() }); save(); demoSubs.forEach((f) => f()); }, 2000);
     },
     // ---- 島民旅行 ----
-    async startTrip(dest, souvenir, challenges = []) {
+    async companions() { return db.trips.filter((t) => t.opened_at && t.companion).map((t) => t.companion); },
+    async startTrip(dest, souvenir, challenges = [], bag = []) {
       if (db.trips.some((t) => !t.opened_at)) throw new Error("島民已經在旅行中了");
       if (demoEnergy() < 10) throw new Error("旅行能量還不夠，再一起留下一些紀錄吧");
-      db.trips.push({ id: uid(), dest, souvenir, challenges, bonus: 0, started_by: me(), started_at: nowIso(), returns_at: new Date(Date.now() + 120e3).toISOString(), opened_at: null }); // 示範模式 2 分鐘就回來
+      db.trips.push({ id: uid(), dest, souvenir, challenges, bag: bag.slice(0, 2), companion: null, bonus: 0, started_by: me(), started_at: nowIso(), returns_at: new Date(Date.now() + 120e3).toISOString(), opened_at: null }); // 示範模式 2 分鐘就回來
       save();
     },
     async answerTrip(tripId, idx, choice) {
@@ -188,10 +189,10 @@ function demoApi() {
       if (db.tripAnswers.some((a) => a.trip === tripId && a.user === me() && a.idx === idx)) throw new Error("這題已經選過了");
       db.tripAnswers.push({ trip: tripId, user: me(), idx, choice, at: nowIso() }); save();
     },
-    async openTrip(id, dest, bonus = 0) {
+    async openTrip(id, dest, bonus = 0, companion = null) {
       const t = db.trips.find((x) => x.id === id);
       if (!t || t.opened_at || Date.parse(t.returns_at) > Date.now()) throw new Error("明信片還在路上");
-      t.opened_at = nowIso(); if (dest) t.dest = dest; t.bonus = Math.max(0, Math.min(5, bonus)); save(); return t;
+      t.opened_at = nowIso(); if (dest) t.dest = dest; t.bonus = Math.max(0, Math.min(5, bonus)); t.companion = companion || null; save(); return t;
     },
     // ---- 共同存錢 ----
     async goals() {
@@ -378,7 +379,7 @@ async function supabaseApi() {
       }
       items.push(...diaryDays(await this.diaryRange(taipeiDateStr(new Date(Date.now() - 120 * 864e5)), taipeiDateStr())));
       const trips = must(await sb.from("trips").select("*").eq("couple_id", cid).not("opened_at", "is", null).order("opened_at", { ascending: false }).limit(60));
-      for (const t of trips) items.push({ type: "postcard", at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0 });
+      for (const t of trips) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null });
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
     },
     // ---- 一起戳戳 ----
@@ -387,9 +388,10 @@ async function supabaseApi() {
       await sb.from("pokes").delete().eq("from_id", myId).lt("created_at", new Date(Date.now() - 864e5).toISOString());
     },
     // ---- 島民旅行 ----
-    async startTrip(dest, souvenir, challenges = []) { must(await sb.rpc("start_trip", { p_dest: dest, p_souvenir: souvenir, p_hours: 6 + Math.random() * 12, p_challenges: challenges })); },
+    async startTrip(dest, souvenir, challenges = [], bag = []) { must(await sb.rpc("start_trip", { p_dest: dest, p_souvenir: souvenir, p_hours: 6 + Math.random() * 12, p_challenges: challenges, p_bag: bag.slice(0, 2) })); },
+    async companions() { return must(await sb.from("trips").select("companion").eq("couple_id", cid).not("companion", "is", null)).map((t) => t.companion); },
     async answerTrip(tripId, idx, choice) { must(await sb.from("trip_answers").insert({ trip_id: tripId, couple_id: cid, user_id: myId, idx, choice })); },
-    async openTrip(id, dest, bonus = 0) { return must(await sb.rpc("open_trip", { p_id: id, p_dest: dest || null, p_bonus: bonus })); },
+    async openTrip(id, dest, bonus = 0, companion = null) { return must(await sb.rpc("open_trip", { p_id: id, p_dest: dest || null, p_bonus: bonus, p_companion: companion })); },
     // ---- 共同存錢 ----
     async goals() {
       const [gs, es] = await Promise.all([

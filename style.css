@@ -444,3 +444,18 @@ a.btn { text-decoration: none; }
 .face-chip { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 64px; padding: 6px 2px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; font-size: 12px; color: var(--ink); }
 .face-chip svg { width: 48px; height: 42px; }
 .face-chip.on { background: #F8E3DD; border-color: #E2A99B; }
+
+/* 旅行行李與夥伴 */
+.bag { margin-top: 6px; }
+.bag-label { font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
+.bag-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.bag-opt { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 4px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; font-size: 13px; color: var(--ink); }
+.bag-opt span { font-size: 18px; }
+.bag-opt.on { background: #EEF7E9; border-color: #9FC48C; }
+.pal-book { margin: 12px 0 4px; }
+.pc-pal { font-size: 14px; color: var(--terra); }
+.pal-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 10px 0; }
+.pal { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: 8px; border-radius: 16px; border: 1px solid var(--line); background: #FFFDF9; }
+.pal svg { width: 84px; height: 84px; }
+.pal.unknown svg { filter: brightness(0) opacity(.18); }
+.pal b { font-size: 14px; }

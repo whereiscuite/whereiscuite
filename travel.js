@@ -1,5 +1,6 @@
 // 島民旅行：目的地、明信片插畫與文案（全部向量，柔和手繪風）
 import { avatarInner } from "./art.js";
+import { COMPANION, companionInPostcard } from "./companions.js";
 
 const L = `stroke="#7A6656" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"`;
 const house = (x, y, w, h, wall, roof) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${wall}" ${L}/><path d="M${x - 3} ${y} L${x + w / 2} ${y - h * 0.7} L${x + w + 3} ${y} Z" fill="${roof}" ${L}/><rect x="${x + w * 0.38}" y="${y + h * 0.45}" width="${w * 0.24}" height="${h * 0.55}" fill="#A9765A" opacity=".7"/>`;
@@ -110,13 +111,13 @@ export function resolveTrip(trip, answers) {
 }
 
 let pcSeq = 0;
-export function postcardHTML(destKey, islanders, dateText, esc) {
+export function postcardHTML(destKey, islanders, dateText, esc, companion = null, seed = "") {
   const d = DEST[destKey] || DESTS[0], id = `pc${++pcSeq}`;
   const [a, b] = islanders;
   const pals = islanders.map((i, k) => `<svg x="${k ? 160 : 66}" y="${d.night ? 92 : 86}" width="78" height="78" viewBox="0 0 200 200">${avatarInner(i.species, i.variant, i.outfit, null, false)}</svg>`).join("");
   return `<div class="postcard">
     <svg class="pc-art" viewBox="0 0 300 180" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${d.sky[0]}"/><stop offset="1" stop-color="${d.sky[1]}"/></linearGradient></defs>
-      <rect width="300" height="180" fill="url(#${id})"/>${d.art()}${pals}</svg>
-    <div class="pc-body"><div class="pc-stamp">${esc(d.name)}</div><p>${esc(d.msg(a?.name || "島民", b?.name || "另一位島民"))}</p><time>${esc(dateText)}</time></div>
+      <rect width="300" height="180" fill="url(#${id})"/>${d.art()}${pals}${companion ? companionInPostcard(companion, seed || destKey) : ""}</svg>
+    <div class="pc-body"><div class="pc-stamp">${esc(d.name)}</div><p>${esc(d.msg(a?.name || "島民", b?.name || "另一位島民"))}</p>${companion && COMPANION[companion] ? `<p class="pc-pal">🐾 路上遇見了${esc(COMPANION[companion].name)}，一起拍了照！</p>` : ""}<time>${esc(dateText)}</time></div>
   </div>`;
 }
