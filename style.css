@@ -558,3 +558,33 @@ a.btn { text-decoration: none; }
 .ny-count.cel b { font-size: 34px; white-space: nowrap; }
 .ny-count.cel small { font-size: 22px; margin-top: 4px; }
 .nyw-form .btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* 旅行中：雙載摩托車 */
+.scene.riding .ride-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scene.riding .away-wrap { position: absolute; inset: 0; left: 0; bottom: 0; width: 100%; transform: none; pointer-events: none; display: block; }
+.scene.riding .away-sign { position: absolute; top: 15%; bottom: auto; left: 50%; transform: translateX(-50%); pointer-events: auto; white-space: nowrap; }
+.scene.riding .away-status { position: absolute; left: 0; right: 0; bottom: 3%; pointer-events: auto; }
+.scene.riding .away-sign { background: rgba(255, 253, 249, .92); border: 1px solid var(--line); border-radius: 18px; padding: 6px 14px; width: auto; }
+.scene.riding .away-sign svg { display: none; }
+.ride-svg .far { animation: rscroll 26s linear infinite; }
+.ride-svg .mid { animation: rscroll 9s linear infinite; }
+.ride-svg .near { animation: rscroll 2.4s linear infinite; }
+@keyframes rscroll { from { transform: translateX(0); } to { transform: translateX(-360px); } }
+.ride-svg .bike { animation: rbob .42s ease-in-out infinite alternate; }
+.ride-svg .rider-b { animation: rbob2 .42s ease-in-out infinite alternate; animation-delay: -.15s; }
+@keyframes rbob { from { transform: translateY(0); } to { transform: translateY(-2px); } }
+@keyframes rbob2 { from { transform: translateY(0); } to { transform: translateY(-3px); } }
+.ride-svg .wheel .spokes { transform-box: fill-box; transform-origin: center; animation: rspin .35s linear infinite; }
+@keyframes rspin { to { transform: rotate(-360deg); } }
+.ride-svg .puff { animation: rpuff 1.2s ease-out infinite; opacity: 0; }
+@keyframes rpuff { 0% { opacity: .7; transform: translate(0, 0) scale(.5); } 100% { opacity: 0; transform: translate(-46px, -10px) scale(1.6); } }
+.ride-svg .wind { stroke-dasharray: 18 220; animation: rwind 1s linear infinite; }
+@keyframes rwind { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 238; } }
+.ride-svg .twinkle { animation: xblink 2.4s ease-in-out infinite; }
+.ride-pick { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.ride-pick span { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ride-pick .bag-opt { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .ride-svg * { animation: none !important; } }
+
+.scene.riding .away-sign { top: 13%; padding: 4px 12px; gap: 0; }
+.scene.riding .away-sign b { font-size: 14px; } .scene.riding .away-sign small { font-size: 11px; }

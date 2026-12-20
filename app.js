@@ -4,6 +4,7 @@ import { ACCESSORIES, ITEM, SLOT_TABS, THEME_TABS, WISH_CATEGORIES, MOOD_PRESETS
   isUnlocked, pendingUnlocks, wishUnlocks, applyMood, resonance, normalizeOutfit, normalizeUnlocks, normalizeMood,
   PRESET_OUTFITS, PRESET, presetUnlocked, CHARACTERS } from "./assetsPack.js";
 import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
+import { rideSVG } from "./ride.js";
 import { FACES } from "./dressup.js";
 import { taipeiDateStr } from "./questions.js";
 import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar, DIARY_MOODS } from "./pages2.js";
@@ -147,8 +148,8 @@ function renderIsland(v) {
     <div class="days">${days ? `在一起第 <b>${days}</b> 天` : `<span class="muted">到「我們」設定紀念日</span>`}</div>
     <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button><button class="nourish snd-btn ${soundOn() ? "on" : ""}" id="soundBtn" aria-label="背景聲音">${soundOn() ? "🎵" : "🔇"}</button></div>
   </header>
-  <section class="scene ph-${phase} ${back ? "has-mail" : ""}">
-    ${skies.html}
+  <section class="scene ph-${phase} ${back ? "has-mail" : ""} ${away ? "riding" : ""}">
+    ${away ? rideScene(trip, mineI, theirI, phase) + skies.chips : skies.html}
     ${away ? `<div class="away-wrap"><div class="away-status">${awayChip(mineI.name, myS, true)}${theirI ? awayChip(theirI.name, theirS, false) : ""}</div>
       <button class="away-sign" id="awaySign">${SIGN_SVG}<b>🧳 ${names} 去旅行了</b><small>${etaText(trip.returns_at)}</small></button></div>` : `${theirI ? `<button class="islander partner" id="partnerI">${bubble(theirS, "them")}
         ${avatarSVG(theirI.species, theirI.variant, theirI.outfit, moodOf(state.partner.id), { withScene: false, face: tempFace("partner") })}
@@ -245,7 +246,8 @@ function islandSkies(hasPartner) {
   const sky = same ? `${sceneSVG({ phase: pm, kind: km, xmas: xm, ny: nyy })}<div class="wxfx">${weatherFx(km)}</div>${snowFx}`
     : `${sceneSVG({ phase: pp, kind: kp, side: "left", xmas: xm, ny: nyy })}<div class="sky-right">${sceneSVG({ phase: pm, kind: km, side: "right", mailbox: false, xmas: xm, ny: nyy })}</div>
        <div class="wxfx half-left">${weatherFx(kp)}</div><div class="wxfx half-right">${weatherFx(km)}</div>${snowFx}`;
-  return { html: sky + (hasPartner ? chip("partner", pt, pp, pname()) : "") + chip("me", me, pm, "你"), phase: pm };
+  const chips = (hasPartner ? chip("partner", pt, pp, pname()) : "") + chip("me", me, pm, "你");
+  return { html: sky + chips, chips, phase: pm };
 }
 function openWeather(who = "me") {
   const w = wxOf(who), mine = who === "me";
@@ -313,7 +315,12 @@ function openTravel() {
         body = `${head ? `<p class="pk-q">${head}</p>` : ""}<div class="bag-row">${SLOT[slot].items.map((x) => `<button class="bag-opt ${p[slot] === x.id ? "on" : ""}" data-b="${x.id}"><span>${x.emoji}</span>${x.name}</button>`).join("")}</div>
           ${!mine && !p[other] && free.length === 2 ? `<button class="linkish" data-choose="">換成準備${SLOT[other].label}</button>` : ""}`;
       }
-      box.innerHTML = `<p class="snd-h">🎒 出發準備（帶的東西不同，路上會遇到不同的夥伴）</p><div class="pack-slots">${card("food")}${card("gear")}</div>${body}`;
+      const dv = p.driver || "turn";
+      const rideRow = `<div class="ride-pick"><span>🛵 誰騎車</span>${[["me", "我騎"], ["partner", `${esc(pname())}騎`], ["turn", "輪流"]].map(([k, l]) => `<button class="bag-opt ${dv === k ? "on" : ""}" data-drv="${k}">${l}</button>`).join("")}</div>`;
+      box.innerHTML = `<p class="snd-h">🎒 出發準備（帶的東西不同，路上會遇到不同的夥伴）</p><div class="pack-slots">${card("food")}${card("gear")}</div>${body}${rideRow}`;
+      box.querySelectorAll("[data-drv]").forEach((b) => b.onclick = async () => {
+        try { await api.setDriver(b.dataset.drv === "turn" ? null : b.dataset.drv); await refresh(); } catch (e) { toast(e.message); }
+      });
       box.querySelectorAll("[data-choose]").forEach((b) => b.onclick = () => { choosing = b.dataset.choose || (slot === "food" ? "gear" : "food"); draw(); });
       box.querySelectorAll("[data-b]").forEach((b) => b.onclick = async () => {
         if (busy) return; busy = true;
@@ -368,6 +375,13 @@ async function openPostcard(trip) {
   } catch (e) { toast(e.message); }
 }
 
+// 旅行中：兩隻島民騎白色摩托車雙載；這趟誰騎車記在 trip.driver（舊的旅行沒有記，就由自己騎）
+function rideScene(trip, mineI, theirI, phase) {
+  const me = { species: mineI.species, variant: mineI.variant, outfit: mineI.outfit };
+  const them = theirI ? { species: theirI.species, variant: theirI.variant, outfit: theirI.outfit } : null;
+  const partnerDrives = them && trip.driver && trip.driver !== state.me.id;
+  return rideSVG({ driver: partnerDrives ? them : me, passenger: partnerDrives ? me : them, phase });
+}
 const awayChip = (name, st, mine) => `<${mine ? 'button id="myStatusChip"' : "div"} class="astatus ${st ? "" : "empty"}"><b>${esc(name)}</b>${st ? `${esc(st.emoji)} ${esc(st.text)}` : mine ? "設定狀態" : "還沒設定狀態"}</${mine ? "button" : "div"}>`;
 // ---------- 旅途小挑戰 ----------
 function tripQuiz() {
