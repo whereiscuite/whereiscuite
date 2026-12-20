@@ -101,6 +101,8 @@ export const ACCESSORIES = [
   { id: "outfit_ghost_cape", name: "小幽靈斗篷", slot: "outfit", tab: "festive", festival: "halloween", shape: "sheet", colors: ["#FBF7F0", "#CFC6BA"], unlock: F("halloween") },
   { id: "headwear_reindeer", name: "聖誕麋鹿角", slot: "headwear", tab: "festive", festival: "christmas", fit: "band", unlock: F("christmas") },
   { id: "prop_holiday_gift", name: "聖誕禮物盒", slot: "prop", tab: "festive", festival: "christmas", fit: "prop", unlock: F("christmas") },
+  { id: "hat_santa", name: "聖誕老人帽", slot: "headwear", tab: "festive", festival: "christmas", fit: "cap", unlock: F("christmas") },
+  { id: "scarf_xmas", name: "紅白條紋圍巾", slot: "outfit", tab: "festive", festival: "christmas", shape: "scarf", colors: ["#C9574C", "#FBF7F0"], pattern: "stripe", unlock: F("christmas") },
   { id: "outfit_xmas_sweater", name: "聖誕毛衣", slot: "outfit", tab: "festive", festival: "christmas", shape: "sweater", colors: ["#B9584C", "#FBF7F0"], pattern: "xmas", unlock: F("christmas") },
   { id: "hat_red_packet", name: "新春紅包帽", slot: "headwear", tab: "festive", festival: "newyear", fit: "hat", unlock: F("newyear") },
   { id: "prop_gold_ingot", name: "迷你金元寶", slot: "prop", tab: "festive", festival: "newyear", fit: "prop", unlock: F("newyear") },
@@ -172,7 +174,7 @@ export function activeFestivals(today, anniversary) {
   const md = today.slice(5), out = [];
   if (md >= "02-07" && md <= "02-14") out.push("valentine");
   if (md >= "10-24" && md <= "10-31") out.push("halloween");
-  if (md >= "12-18" && md <= "12-26") out.push("christmas");
+  if (md >= "12-01" && md <= "12-31") out.push("christmas");
   if (near(today, LUNAR_NEW_YEAR, 7, 7)) out.push("newyear");
   if (anniversary && near(today, [`${today.slice(0, 4)}-${anniversary.slice(5)}`], 3, 3)) out.push("birthday");
   return out;

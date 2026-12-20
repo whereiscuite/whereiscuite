@@ -1,7 +1,7 @@
 // 資料層：同一組介面，兩種實作。
 // - 示範模式：資料存在這台手機的 localStorage，可切換兩人身分試玩。
 // - 正式模式：config.js 填了 Supabase 設定後自動啟用，兩支手機即時同步。
-import { QUESTIONS, taipeiDateStr, questionIndexFor } from "./questions.js";
+import { QUESTIONS, taipeiDateStr, questionIndexFor, questionTextFor } from "./questions.js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
@@ -90,7 +90,7 @@ function demoApi() {
   save();
   const me = () => db.current, other = () => (db.current === "a" ? "b" : "a");
   const todayDq = () => { const d = taipeiDateStr(); if (!db.dqs[d]) { db.dqs[d] = { id: uid(), date: d }; save(); } return db.dqs[d]; };
-  const qText = (date) => QUESTIONS[questionIndexFor(date)][0];
+  const qText = (date) => questionTextFor(date);
   // 示範模式多送 20 點旅行能量，方便試玩
   const demoEnergy = () => 20 + db.answers.length + db.diary.length + db.notes.filter((n) => n.kind === "note").length + db.snaps.length
     + 3 * db.wishes.filter((w) => w.done_at).length - db.trips.reduce((a, t) => a + 10 - (t.bonus || 0), 0);

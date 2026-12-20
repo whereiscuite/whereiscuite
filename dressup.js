@@ -151,6 +151,9 @@ const OUTFITS = {
 };
 // 圍巾、暖桌被畫在頭的上層
 const OVER_HEAD = {
+  xscarf: () => `<path d="M60 118 Q100 142 140 118 L142 132 Q100 156 58 132 Z" fill="#FBF7F0" ${o()}/>` +
+    `<path d="M66 121 q4 6 4 14 M80 128 q3 6 3 14 M96 131 q2 6 2 14 M112 130 q-1 6 -1 14 M126 125 q-2 6 -2 14" stroke="#D2584C" stroke-width="6" fill="none"/>` +
+    `<path d="M116 140 l4 28 l15 -3 l-3 -30 z" fill="#FBF7F0" ${o()}/><path d="M117 147 l15 -2 M118 155 l15 -2 M119 163 l15 -2" stroke="#D2584C" stroke-width="4"/><path d="M121 168 v6 M127 167 v6 M133 166 v6" stroke="#D2584C" stroke-width="2" stroke-linecap="round"/>`,
   scarf: () => `<path d="M60 118 Q100 142 140 118 L142 132 Q100 156 58 132 Z" fill="#DA9466" ${o()}/><path d="M116 140 l4 28 l15 -3 l-3 -30 z" fill="#DA9466" ${o()}/>` +
     `<path d="M70 124 v12 M84 130 v12 M100 132 v12 M116 130 v12 M130 124 v12" stroke="#B4693F" stroke-width="1.8" opacity=".55"/><path d="M121 168 v6 M127 167 v6 M133 166 v6" ${o(1.6)}/>`,
   kotatsu: () => `<path d="M14 196 L24 150 H176 L186 196 Z" fill="#DDA090" ${o()}/>` + Array.from({ length: 7 }, (_, i) => `<path d="M${36 + i * 22} 152 L${30 + i * 23} 194" stroke="#B9776A" stroke-width="3" opacity=".45"/>`).join("") +
@@ -162,6 +165,7 @@ const OVER_HEAD = {
 const HATS = {
   straw: { poke: true, svg: `<ellipse cx="100" cy="60" rx="60" ry="13" fill="#E9CF96" ${o()}/><path d="M68 60 C68 26 132 26 132 60 Z" fill="#E9CF96" ${o()}/><path d="M69 50 Q100 56 131 50 L131 58 Q100 64 69 58 Z" fill="#93ABC6"/><path d="M128 54 q14 -8 14 4 q-10 4 -14 -4 z M128 54 q10 10 2 14" fill="#93ABC6" ${o(1.4)}/><path d="M76 40 q24 -6 48 0" stroke="#CFAF6E" stroke-width="1.4" fill="none"/>` },
   strawberry: { poke: false, svg: `<path d="M54 74 C50 26 150 26 146 74 Q100 84 54 74 Z" fill="#D97B72" ${o()}/>${[[72, 56], [88, 44], [106, 42], [124, 48], [134, 62], [80, 68], [100, 60], [118, 66]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="1.8" ry="2.8" fill="#F6E3A8"/>`).join("")}<path d="M84 34 q16 -4 32 0 l-6 6 l-10 -4 l-10 4 z" fill="#8EAE7C" ${o(1.6)}/><path d="M100 30 v-8" ${o(2.4)}/>` },
+  santa: { poke: false, svg: `<path d="M54 70 C58 34 104 20 152 26 C140 42 142 56 146 70 Z" fill="#D2584C" ${o()}/><path d="M86 40 C104 30 124 26 140 28" stroke="#E98478" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/><path d="M52 70 Q100 82 148 70" stroke="${INK}" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M52 70 Q100 82 148 70" stroke="#FBF7F0" stroke-width="11" fill="none" stroke-linecap="round"/><circle cx="154" cy="27" r="9" fill="#FBF7F0" ${o()}/>` },
   nightcap: { poke: false, svg: `<path d="M54 70 C58 34 104 22 150 22 C136 40 140 54 146 70 Z" fill="#93A6C8" ${o()}/>${[[80, 50], [104, 40], [126, 52], [96, 62]].map(([x, y]) => `<path d="M${x} ${y - 4} l1.2 2.8 l3 .3 l-2.3 2 l.7 3 l-2.6 -1.5 l-2.6 1.5 l.7 -3 l-2.3 -2 l3 -.3 z" fill="#F3DE9C"/>`).join("")}<path d="M52 70 Q100 82 148 70" stroke="${INK}" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M52 70 Q100 82 148 70" stroke="#FBF7F0" stroke-width="9" fill="none" stroke-linecap="round"/><circle cx="152" cy="22" r="8" fill="#FBF7F0" ${o()}/>` },
   beret: { poke: true, svg: `<path d="M58 60 C58 36 142 34 144 58 C130 66 70 68 58 60 Z" fill="#A06E4B" ${o()}/><path d="M98 36 q2 -8 8 -9" ${o(2.6)} fill="none"/>` },
   earmuffs: { poke: false, svg: `<path d="M54 96 C52 40 148 40 146 96" stroke="${INK}" stroke-width="7" fill="none"/><path d="M54 96 C52 40 148 40 146 96" stroke="#C9A389" stroke-width="4.4" fill="none"/>${[52, 148].map((x) => `<circle cx="${x}" cy="98" r="15" fill="#F3E8D8" ${o()}/><path d="M${x - 8} 92 q4 -4 8 0 q4 -4 8 0 M${x - 9} 102 q4 4 9 0 q4 4 9 0" stroke="#D9C8B0" stroke-width="1.4" fill="none"/>`).join("")}` },
@@ -250,7 +254,7 @@ const APP_ART = {
   prop_takoyaki: "takoyaki",
   outfit_raincoat: "raincoat", outfit_knit_sweater: "sweater", outfit_chef_apron: "apron", cape_picnic_plaid: "cape", outfit_yukata: "yukata",
   scarf_maple_leaf: "scarf", outfit_corduroy_vest: "vest", outfit_checkered_coat: "coat", outfit_kotatsu: "kotatsu", outfit_ghost_cape: "ghost",
-  outfit_xmas_sweater: "xmas",
+  outfit_xmas_sweater: "xmas", hat_santa: "santa", scarf_xmas: "xscarf",
   base_tent: "tent", base_tatami: "tatami", base_leaf_pile: "leaves", base_snow_bunny: "snowbunny", base_love_sofa: "sofa", base_campfire: "campfire",
 };
 export const hasArt = (id) => !!APP_ART[id] || String(id).startsWith("scene_");

@@ -11,7 +11,7 @@ import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip } fr
 import { BAG, BAG_ITEM, COMPANIONS, COMPANION, companionArt, meetCompanion } from "./companions.js";
 import { CITIES, WX, getWeather, cachedWeather, phaseOf, wxIcon } from "./weather.js";
 import { pushSupported, pushPermission, currentSub, enablePush, disablePush, wrapNotify } from "./push.js";
-import { AMBIENTS, soundCfg, soundOn, setSound, toggleSound, refreshSoundAuto, initSound, setWeatherSource, onSoundChange } from "./sound.js";
+import { AMBIENTS, musicOptions, soundCfg, soundOn, setSound, toggleSound, refreshSoundAuto, initSound, setWeatherSource, onSoundChange } from "./sound.js";
 import { setDrive, driveOn, drivePing, driveUpload, driveGet, enqueueOriginal, flushOriginals } from "./drive.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -214,14 +214,25 @@ function weatherFx(kind) {
   return "";
 }
 // 兩半各畫一次：同一座島、各自的天空和天氣，中間柔和地接起來
+// 聖誕活動：12 月整個月島上有聖誕佈置；12/24、12/25 不管真實天氣都會下雪
+function xmasHello() {
+  if (!xmasSeason()) return;
+  const k = "ci_xmas_" + taipeiDateStr().slice(0, 4);
+  try { if (localStorage.getItem(k)) return; localStorage.setItem(k, "1"); } catch { return; }
+  setTimeout(() => toast("🎄 小島換上聖誕佈置了！🎵 裡也多了聖誕音樂盒", 4500), 1500);
+}
+const xmasSeason = () => taipeiDateStr().slice(5, 7) === "12";
+const xmasSnowDay = () => ["12-24", "12-25"].includes(taipeiDateStr().slice(5));
 function islandSkies(hasPartner) {
   const me = wxOf("me"), pt = hasPartner ? wxOf("partner") : me;
   const pm = phaseOf(me), pp = phaseOf(pt), km = me?.kind || "clear", kp = pt?.kind || "clear";
   const same = !hasPartner || (pm === pp && km === kp);
+  const xm = xmasSeason(), eve = xmasSnowDay();
+  const snowFx = eve ? `<div class="wxfx xsnow">${weatherFx("snow")}</div>` : "";
   const chip = (who, w, ph, name) => `<button class="wx-chip ${who}" id="wx-${who}">${w ? `${wxIcon(w, ph)} ${esc(w.city)} ${w.temp}°` : `🌤️ ${esc(wxCity(who))}`}${hasPartner ? `<small>${esc(name)}</small>` : ""}</button>`;
-  const sky = same ? `${sceneSVG({ phase: pm, kind: km })}<div class="wxfx">${weatherFx(km)}</div>`
-    : `${sceneSVG({ phase: pp, kind: kp, side: "left" })}<div class="sky-right">${sceneSVG({ phase: pm, kind: km, side: "right", mailbox: false })}</div>
-       <div class="wxfx half-left">${weatherFx(kp)}</div><div class="wxfx half-right">${weatherFx(km)}</div>`;
+  const sky = same ? `${sceneSVG({ phase: pm, kind: km, xmas: xm })}<div class="wxfx">${weatherFx(km)}</div>${snowFx}`
+    : `${sceneSVG({ phase: pp, kind: kp, side: "left", xmas: xm })}<div class="sky-right">${sceneSVG({ phase: pm, kind: km, side: "right", mailbox: false, xmas: xm })}</div>
+       <div class="wxfx half-left">${weatherFx(kp)}</div><div class="wxfx half-right">${weatherFx(km)}</div>${snowFx}`;
   return { html: sky + (hasPartner ? chip("partner", pt, pp, pname()) : "") + chip("me", me, pm, "你"), phase: pm };
 }
 function openWeather(who = "me") {
@@ -454,20 +465,20 @@ function openSound() {
   sheet(`<h3>🎵 背景聲音</h3>
     <p class="muted small">只在這支手機播放，聲音都是即時合成的。開著時把 app 切到背景通常也會繼續播。</p>
     <div class="snd-play"><button class="btn primary wide" id="sPlay"></button></div>
-    <label class="switch"><input type="checkbox" id="sMusic"> 🎼 音樂盒<span class="muted small">輕輕的八音盒旋律，每次都不太一樣</span></label>
+    <p class="snd-h">音樂</p><div class="snd-grid" id="sMus"></div>
     <p class="snd-h">環境聲</p><div class="snd-grid" id="sAmb"></div>
     <label class="snd-vol">🔈<input type="range" id="sVol" min="0" max="100">🔊</label>
     <button class="btn ghost wide" data-x>好</button>`, (s, close) => {
     const draw = () => {
       const c = soundCfg();
       s.querySelector("#sPlay").textContent = soundOn() ? "⏸ 暫停" : "▶ 播放";
-      s.querySelector("#sMusic").checked = c.music;
+      s.querySelector("#sMus").innerHTML = musicOptions().map((x) => `<button class="snd-opt ${(c.music === "xmas" && !musicOptions().some((m) => m.id === "xmas") ? "box" : c.music) === x.id ? "on" : ""}" data-m="${x.id}"><span>${x.emoji}</span>${x.name}</button>`).join("");
+      s.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => setSound({ music: b.dataset.m }));
       s.querySelector("#sAmb").innerHTML = AMBIENTS.map((x) => `<button class="snd-opt ${c.amb === x.id ? "on" : ""}" data-a="${x.id}"><span>${x.emoji}</span>${x.name}</button>`).join("");
       s.querySelector("#sVol").value = Math.round(c.vol * 100);
       s.querySelectorAll("[data-a]").forEach((b) => b.onclick = () => setSound({ amb: b.dataset.a }));
     };
     s.querySelector("#sPlay").onclick = toggleSound;
-    s.querySelector("#sMusic").onchange = (e) => setSound({ music: e.target.checked });
     s.querySelector("#sVol").oninput = (e) => setSound({ vol: Number(e.target.value) / 100 });
     const off = () => document.removeEventListener("ci-sound", draw);
     document.addEventListener("ci-sound", draw);
@@ -956,7 +967,7 @@ async function refresh() {
   const typing = tab !== "island" && document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
   if (!typing) render();
   if (state.couple) { preloadHug(); handlePokes(); }
-  if (state.couple) { giftCheck(); unlockCheck(); }
+  if (state.couple) { giftCheck(); unlockCheck(); xmasHello(); }
   document.dispatchEvent(new Event("ci-refresh"));
 }
 async function boot() {

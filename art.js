@@ -33,7 +33,7 @@ const SKY = {
 const GREY = { sky: ["#C3CBD2", "#E8E8E4"], sea: "#9DAEB8", nightSky: ["#363C4E", "#555B6C"], nightSea: "#465163" };
 const cloud = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})" fill="${fill}"><ellipse cx="0" cy="8" rx="30" ry="12"/><circle cx="-12" cy="2" r="13"/><circle cx="8" cy="-4" r="17"/><circle cx="24" cy="4" r="11"/></g>`;
 let skySeq = 0;
-export function sceneSVG({ phase = "day", kind = "clear", side = null, mailbox = true } = {}) {
+export function sceneSVG({ phase = "day", kind = "clear", side = null, mailbox = true, xmas = false } = {}) {
   const gid = `sky${++skySeq}`;
   const P = SKY[phase] || SKY.day, wet = ["cloudy", "rain", "storm", "fog", "snow"].includes(kind), night = phase === "night";
   const sky = wet ? (night ? GREY.nightSky : GREY.sky) : P.sky, sea = wet ? (night ? GREY.nightSea : GREY.sea) : P.sea;
@@ -57,6 +57,35 @@ export function sceneSVG({ phase = "day", kind = "clear", side = null, mailbox =
     <ellipse cx="180" cy="266" rx="176" ry="40" fill="${sand}"/>
     <ellipse cx="180" cy="256" rx="152" ry="30" fill="${grass}"/>
     <path d="M70 248 q6 -4 12 0 M270 252 q6 -4 12 0 M168 270 q6 -4 12 0" stroke="#7A6656" stroke-width="1.4" fill="none" opacity=".25" stroke-linecap="round"/>
-    ${mailbox ? "" : "<!--"}<g transform="translate(30 190)" class="mailbox" role="button" aria-label="回憶信箱"><rect x="10" y="20" width="4" height="40" rx="2" fill="#C9A27E"/><rect x="0" y="0" width="24" height="22" rx="9" fill="#E2A99B" stroke="#7A6656" stroke-width="1.8"/><path d="M5 9 h14" stroke="#FBF7F0" stroke-width="1.8" stroke-linecap="round"/></g>${mailbox ? "" : "-->"}
+    ${xmas ? xmasDeco(night) : ""}
+    ${mailbox ? "" : "<!--"}<g transform="translate(30 190)" class="mailbox" role="button" aria-label="回憶信箱"><rect x="10" y="20" width="4" height="40" rx="2" fill="#C9A27E"/><rect x="0" y="0" width="24" height="22" rx="9" fill="#E2A99B" stroke="#7A6656" stroke-width="1.8"/><path d="M5 9 h14" stroke="#FBF7F0" stroke-width="1.8" stroke-linecap="round"/>${xmas ? `<path d="M7 -1 q5 -5 10 0 q-5 5 -10 0 z M12 -1 l-3 6 M12 -1 l3 6" fill="#D2584C" stroke="#D2584C" stroke-width="1.6"/><circle cx="12" cy="-1" r="2" fill="#B9433A"/>` : ""}</g>${mailbox ? "" : "-->"}
   </svg>`;
+}
+
+// 聖誕佈置：中間一棵聖誕樹（站在兩位島民之間）、沙灘上的小雪人；晚上燈串會亮
+function xmasDeco(night) {
+  const lights = [[172, 192], [186, 196], [166, 206], [180, 210], [194, 206], [160, 220], [174, 224], [188, 224], [200, 220]];
+  const cols = ["#F3D36B", "#E98478", "#9CC8E8", "#F7EBC4"];
+  const bulbs = lights.map(([x, y], i) => `${night ? `<circle cx="${x}" cy="${y}" r="5" fill="${cols[i % 4]}" opacity=".35" class="xglow" style="animation-delay:${(i % 3) * 0.5}s"/>` : ""}<circle cx="${x}" cy="${y}" r="2.2" fill="${cols[i % 4]}" class="xlight" style="animation-delay:${(i % 3) * 0.5}s"/>`).join("");
+  return `<g class="xmas-deco">
+    <ellipse cx="180" cy="236" rx="26" ry="4" fill="#000" opacity=".1"/>
+    <rect x="175" y="224" width="10" height="12" rx="2" fill="#A97E5C" stroke="#7A6656" stroke-width="1.6"/>
+    <path d="M180 196 L208 228 H152 Z" fill="#5E9470" stroke="#7A6656" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M180 184 L202 212 H158 Z" fill="#6AA27B" stroke="#7A6656" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M180 172 L196 196 H164 Z" fill="#77AE86" stroke="#7A6656" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M160 218 Q180 212 200 222 M164 204 Q180 198 196 206" stroke="#F7EBC4" stroke-width="1.4" fill="none" opacity=".8"/>
+    ${bulbs}
+    <path d="M180 162 l2.6 5.4 l5.9 .8 l-4.3 4.1 l1 5.8 l-5.2 -2.8 l-5.2 2.8 l1 -5.8 l-4.3 -4.1 l5.9 -.8 z" fill="#F3D36B" stroke="#C9A04A" stroke-width="1" class="${night ? "xglow" : ""}"/>
+    <rect x="196" y="228" width="12" height="9" rx="1.5" fill="#D2584C" stroke="#7A6656" stroke-width="1.4"/><path d="M202 228 v9 M196 232 h12" stroke="#F7EBC4" stroke-width="1.6"/>
+    <rect x="152" y="230" width="10" height="7" rx="1.5" fill="#9CC8E8" stroke="#7A6656" stroke-width="1.4"/><path d="M157 230 v7" stroke="#FBF7F0" stroke-width="1.4"/>
+    <g transform="translate(8 248)">
+      <ellipse cx="14" cy="36" rx="16" ry="3" fill="#000" opacity=".1"/>
+      <circle cx="14" cy="25" r="11" fill="#FFFFFF" stroke="#7A6656" stroke-width="1.6"/>
+      <circle cx="14" cy="10" r="8" fill="#FFFFFF" stroke="#7A6656" stroke-width="1.6"/>
+      <circle cx="11" cy="9" r="1.1" fill="#4A433E"/><circle cx="17" cy="9" r="1.1" fill="#4A433E"/>
+      <path d="M14 11 l6 1.5 l-6 1.2 z" fill="#E8955A"/>
+      <path d="M7 16 q7 4 14 0 l1 3 q-8 4 -16 0 z" fill="#D2584C"/><path d="M18 18 l2 7 l3 -1 l-2 -7 z" fill="#D2584C"/>
+      <circle cx="14" cy="22" r="1" fill="#7A6656"/><circle cx="14" cy="27" r="1" fill="#7A6656"/>
+    </g>
+  </g>`;
 }

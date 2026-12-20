@@ -521,3 +521,10 @@ a.btn { text-decoration: none; }
 .lshare .input { margin: 0; text-align: right; }
 .lquick { display: flex; gap: 6px; margin: 8px 0 2px; flex-wrap: wrap; }
 .lquick button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 10px; font-size: 12px; color: var(--ink); }
+
+/* 聖誕佈置 */
+.xlight { animation: xblink 2.4s ease-in-out infinite; }
+.xglow { animation: xglow 2.4s ease-in-out infinite; }
+@keyframes xblink { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+@keyframes xglow { 0%, 100% { opacity: .55; } 50% { opacity: .15; } }
+.wxfx.xsnow { opacity: .9; }

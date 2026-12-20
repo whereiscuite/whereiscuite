@@ -112,3 +112,29 @@ export function questionIndexFor(dateStr) {
   const days = Math.round((Date.parse(dateStr) - Date.parse("2026-01-01")) / 864e5);
   return ((days % QUESTIONS.length) + QUESTIONS.length) % QUESTIONS.length; // 0-based
 }
+
+// 聖誕限定題（每年 12/19～12/26，依序出題；跟 SQL 的 today_question() 規則一致）
+export const XMAS_QUESTIONS = [
+  "你小時候曾經相信聖誕老人嗎？是什麼時候、怎麼發現真相的？",
+  "雪人和薑餅人吵架了，你站哪一邊？理由要很有說服力。",
+  "如果聖誕老人翻了我們今年的紀錄，你覺得我們在「乖寶寶名單」還是「調皮名單」？證據是？",
+  "收過最好笑、最奇怪或最不知道怎麼用的禮物是什麼？",
+  "如果我們是聖誕老人的兩隻麋鹿，你覺得各自會是什麼個性、負責什麼工作？",
+  "你覺得我最像哪一種聖誕裝飾？為什麼？",
+  "聖誕大餐只能留一道菜，你會選什麼？我又會選什麼？",
+  "要一起拍一張超搞笑的聖誕卡片，你想要我們做什麼造型？",
+  "如果可以偷偷鑽進煙囪送一份禮物給任何人，你會送給誰、送什麼？",
+  "你最喜歡（或最受不了）的聖誕歌是哪一首？",
+  "小時候過聖誕節，家裡或學校有什麼讓你印象深刻的事？",
+  "如果今年聖誕節可以瞬間移動到任何地方，你想帶我去哪裡？",
+  "如果聖誕老人只能幫你實現一個關於「我們」的願望，你會許什麼？",
+  "今年最想謝謝我的一件事是什麼？",
+];
+export const isXmasQuestionDay = (dateStr) => { const md = dateStr.slice(5); return md >= "12-19" && md <= "12-26"; };
+export function questionTextFor(dateStr) {
+  if (isXmasQuestionDay(dateStr)) {
+    const n = Math.round((Date.parse(dateStr) - Date.parse(dateStr.slice(0, 4) + "-12-19")) / 864e5);
+    return XMAS_QUESTIONS[n % XMAS_QUESTIONS.length];
+  }
+  return QUESTIONS[questionIndexFor(dateStr)][0];
+}
