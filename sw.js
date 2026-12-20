@@ -1,7 +1,7 @@
 // 離線快取。改版時把 VERSION 加一，手機下次打開就會換成新版。
-const VERSION = "ci-2.16";
+const VERSION = "ci-2.17";
 const PHOTOS = "ci-photos"; // 看過的照片存這裡，改版也不會清掉
-const FILES = ["./", "index.html", "icon-192.png", "icon-512.png", "style.css", "app.js", "data.js", "art.js", "characters.js", "assetsPack.js", "dressup.js", "pages2.js", "travel.js", "drive.js", "weather.js", "sound.js", "companions.js", "ledger.js", "ride.js", "push.js", "questions.js", "config.js", "manifest.json", "icon-maskable-512.png", "favicon-48.png", "apple-touch-icon.png"];
+const FILES = ["./", "index.html", "icon-192.png", "icon-512.png", "style.css", "app.js", "data.js", "art.js", "characters.js", "assetsPack.js", "dressup.js", "pages2.js", "travel.js", "drive.js", "weather.js", "sound.js", "companions.js", "ledger.js", "ride.js", "house.js", "push.js", "questions.js", "config.js", "manifest.json", "icon-maskable-512.png", "favicon-48.png", "apple-touch-icon.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION && k !== PHOTOS).map((k) => caches.delete(k)))));

@@ -588,3 +588,35 @@ a.btn { text-decoration: none; }
 
 .scene.riding .away-sign { top: 13%; padding: 4px 12px; gap: 0; }
 .scene.riding .away-sign b { font-size: 14px; } .scene.riding .away-sign small { font-size: 11px; }
+
+/* 小屋 */
+.house-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 16px 8px; }
+.house-top b { font-size: 16px; }
+.scene.house { aspect-ratio: 360 / 300; }
+.scene.house .house-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.house-svg .hslot { cursor: pointer; }
+.house-svg .hhint { fill: rgba(255,255,255,.35); stroke: #C46E62; stroke-width: 1.6; stroke-dasharray: 5 4; }
+.house-svg .walk1 { animation: hwalk1 18s ease-in-out infinite; }
+.house-svg .walk2 { animation: hwalk2 22s ease-in-out infinite; }
+@keyframes hwalk1 { 0%, 8% { transform: translateX(0); } 45%, 55% { transform: translateX(150px); } 92%, 100% { transform: translateX(0); } }
+@keyframes hwalk2 { 0%, 10% { transform: translateX(0); } 50%, 60% { transform: translateX(-130px); } 95%, 100% { transform: translateX(0); } }
+.house-svg .hop { animation: hhop .5s ease-in-out infinite alternate; }
+@keyframes hhop { to { transform: translateY(-2.5px); } }
+.house-svg .flick { animation: hflick 2.6s ease-in-out infinite; }
+@keyframes hflick { 50% { opacity: .55; } }
+.house-svg .tick { transform-origin: 0 0; animation: htick 60s steps(60) infinite; }
+@keyframes htick { to { transform: rotate(360deg); } }
+.house-svg .fade { animation: hfade 9s infinite; }
+@keyframes hfade { 0%, 30% { opacity: 1; } 33%, 97% { opacity: 0; } 100% { opacity: 1; } }
+.house-style { margin-top: 12px; }
+.hrow { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.hrow span { font-size: 12px; color: var(--muted); width: 36px; }
+.hsw { width: 34px; height: 34px; border-radius: 10px; border: 2px solid var(--line); }
+.hsw.on { border-color: var(--terra); box-shadow: 0 0 0 2px #F8E3DD; }
+.hgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.hit { position: relative; border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: 6px 4px 8px; text-align: center; font-size: 12px; color: var(--ink); }
+.hit svg { width: 64px; height: 64px; display: block; margin: 0 auto 2px; }
+.hit .src { display: block; font-size: 10px; color: var(--muted); line-height: 1.3; }
+.hit.locked svg { filter: grayscale(1) opacity(.35); }
+.hit.cur { border-color: var(--terra); background: #FBEDEA; }
+@media (prefers-reduced-motion: reduce) { .house-svg * { animation: none !important; } }

@@ -240,6 +240,13 @@ function demoApi() {
     async addSaving(goalId, amount, note) { db.savings.push({ id: uid(), goal: goalId, author: me(), amount, note, at: nowIso() }); save(); },
     async deleteSaving(id) { db.savings = db.savings.filter((s) => !(s.id === id && s.author === me())); save(); },
     async setTripFund(goalId) { for (const g of db.goals) g.is_trip_fund = g.id === goalId; save(); },
+    // ---- 小屋 ----
+    async house() { const h = db.house || {}; return { wall: h.wall || 0, floor: h.floor || 0, layout: h.layout || {}, got: h.got || [] }; },
+    async saveHouse(patch) { db.house = { ...(db.house || {}), ...patch }; save(); },
+    async houseInfo() {
+      const done = db.trips.filter((t) => t.opened_at);
+      return { dests: done.map((t) => t.dest), companions: done.map((t) => t.companion).filter(Boolean), snaps: db.snaps.slice(0, 8).map((s) => s.url).filter(Boolean) };
+    },
     // ---- 新年願望（1/1 之前只看得到自己寫的）----
     async nyWishes(year) {
       const open = taipeiDateStr() >= `${year}-01-01`;
@@ -536,6 +543,19 @@ async function supabaseApi() {
       must(await sb.from("savings_goals").update({ is_trip_fund: false }).eq("couple_id", cid).eq("is_trip_fund", true));
       if (goalId) must(await sb.from("savings_goals").update({ is_trip_fund: true }).eq("id", goalId));
     },
+    // ---- 小屋 ----
+    async house() {
+      const h = must(await sb.from("houses").select("*").eq("couple_id", cid).maybeSingle());
+      return { wall: h?.wall || 0, floor: h?.floor || 0, layout: h?.layout || {}, got: h?.got || [] };
+    },
+    async saveHouse(patch) { must(await sb.from("houses").upsert({ couple_id: cid, ...patch, updated_by: myId, updated_at: nowIso() })); },
+    async houseInfo() {
+      const [trips, snaps] = await Promise.all([
+        sb.from("trips").select("dest, companion").eq("couple_id", cid).not("opened_at", "is", null).then(must),
+        sb.from("snaps").select("path").eq("couple_id", cid).order("created_at", { ascending: false }).limit(8).then(must),
+      ]);
+      return { dests: trips.map((t) => t.dest), companions: trips.map((t) => t.companion).filter(Boolean), snaps: (await signPaths(snaps.map((x) => x.path))).filter(Boolean) };
+    },
     // ---- 新年願望（1/1 之前只看得到自己寫的）----
     async nyWishes(year) {
       const rows = must(await sb.from("ny_wishes").select("*").eq("couple_id", cid).eq("year", year).order("created_at"));
@@ -664,7 +684,7 @@ async function supabaseApi() {
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "ledger_entries", "ledger_budgets", "ny_wishes"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "ledger_entries", "ledger_budgets", "ny_wishes", "houses"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
       ch.subscribe();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });

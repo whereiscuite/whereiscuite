@@ -5,6 +5,7 @@ import { ACCESSORIES, ITEM, SLOT_TABS, THEME_TABS, WISH_CATEGORIES, MOOD_PRESETS
   PRESET_OUTFITS, PRESET, presetUnlocked, CHARACTERS } from "./assetsPack.js";
 import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
 import { rideSVG } from "./ride.js";
+import { houseSVG, ITEMS as HITEMS, SLOTS as HSLOTS, WALLS as HWALLS, FLOORS as HFLOORS, DEFAULT_LAYOUT, isGot } from "./house.js";
 import { FACES } from "./dressup.js";
 import { taipeiDateStr } from "./questions.js";
 import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar, DIARY_MOODS } from "./pages2.js";
@@ -134,6 +135,7 @@ function shell() {
 }
 
 function renderIsland(v) {
+  if (houseMode) return renderHouse(v);
   const mineI = islanderOf(state.me.id), theirI = state.partner && islanderOf(state.partner.id);
   const myS = state.statuses[state.me.id], theirS = state.partner && state.statuses[state.partner.id];
   const skies = islandSkies(!!theirI), phase = skies.phase;
@@ -146,7 +148,7 @@ function renderIsland(v) {
   v.innerHTML = `
   <header class="topbar">
     <div class="days">${days ? `在一起第 <b>${days}</b> 天` : `<span class="muted">到「我們」設定紀念日</span>`}</div>
-    <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button><button class="nourish snd-btn ${soundOn() ? "on" : ""}" id="soundBtn" aria-label="背景聲音">${soundOn() ? "🎵" : "🔇"}</button></div>
+    <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="houseBtn" aria-label="小屋">🏡</button><button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button><button class="nourish snd-btn ${soundOn() ? "on" : ""}" id="soundBtn" aria-label="背景聲音">${soundOn() ? "🎵" : "🔇"}</button></div>
   </header>
   <section class="scene ph-${phase} ${back ? "has-mail" : ""} ${away ? "riding" : ""}">
     ${away ? rideScene(trip, mineI, theirI, phase) + skies.chips : skies.html}
@@ -172,6 +174,7 @@ function renderIsland(v) {
 
   $("#statusBtn").onclick = openStatus;
   $("#closetCount").onclick = () => openWardrobe("self");
+  $("#houseBtn").onclick = () => { houseMode = true; houseEdit = false; render(); };
   $("#energyBtn").onclick = openTravel;
   $("#soundBtn").onclick = openSound;
   $("#wx-me").onclick = () => openWeather("me");
@@ -480,6 +483,90 @@ setInterval(() => {
   } else if (r < 0.75) flashFace(who, "yawn", 2200);
   else flashFace(who, "wink", 900);
 }, 7000);
+
+// ---------- 小屋裝飾 ----------
+let houseMode = false, houseEdit = false, houseCache = null, houseInfoCache = null, houseRot = null;
+async function loadHouse(force) {
+  const [h, info] = await Promise.all([
+    !force && houseCache ? houseCache : api.house(),
+    !force && houseInfoCache && Date.now() - houseInfoCache.at < 60e3 ? houseInfoCache : api.houseInfo().then((x) => ({ ...x, at: Date.now() })),
+  ]);
+  houseCache = h; houseInfoCache = info;
+  if (!h.layout || !Object.keys(h.layout).length) h.layout = { ...DEFAULT_LAYOUT };
+  return { h, info: { ...info, xmas: xmasSeason() } };
+}
+async function saveHouse(patch, msg) {
+  try { houseCache = { ...(houseCache || {}), ...patch }; render(); await api.saveHouse(patch); if (msg) toast(msg); }
+  catch (e) { toast("出了點問題：" + e.message); houseCache = null; render(); }
+}
+async function renderHouse(v) {
+  v.innerHTML = `<div class="house-top"><button class="btn sm ghost" id="hBack">← 回小島</button><b>🏡 我們的小屋</b><button class="btn sm ${houseEdit ? "" : "primary"}" id="hEdit">${houseEdit ? "✅ 完成" : "✏️ 布置"}</button></div>
+    <section class="scene house" id="houseScene"><div class="muted small center pad">打開小屋中…</div></section><div id="houseMore"></div>`;
+  $("#hBack").onclick = () => { houseMode = false; houseEdit = false; render(); };
+  $("#hEdit").onclick = () => { houseEdit = !houseEdit; render(); if (houseEdit) toast("點虛線格子放家具，再點一次可以換掉或收起來"); };
+  let h, info;
+  try { ({ h, info } = await loadHouse()); } catch (e) { $("#houseScene").innerHTML = `<p class="muted small center pad">讀取失敗：${esc(e.message)}</p>`; return; }
+  if (!$("#houseScene")) return;
+  // 新拿到的特殊家具（旅行、夥伴、節日）：記下來，之後一直留著
+  const fresh = Object.keys(HITEMS).filter((id) => HITEMS[id].need && !h.got.includes(id) && isGot(id, h.got, info));
+  if (fresh.length) { h.got = [...h.got, ...fresh]; api.saveHouse({ got: h.got }).catch(() => {}); toast(`🎁 小屋拿到新家具：${fresh.map((id) => HITEMS[id].n).join("、")}`); }
+  // 會動的家具要用的資料
+  const live = { photos: info.snaps || [] };
+  live.cards = info.dests.slice(-4).reverse().map((d) => DEST[d]?.sky?.[0] || "#F6E6C8").map((c) => c);
+  try {
+    const goals = await api.goals(), g = goals.find((x) => x.is_trip_fund && !x.done_at) || goals.find((x) => !x.done_at);
+    if (g) { const sum = g.entries.reduce((s, e) => s + e.amount, 0); live.jar = Math.max(0, Math.min(1, g.target ? sum / g.target : 0)); }
+  } catch {}
+  live.cal = await nextMark();
+  const mineI = islanderOf(state.me.id), theirI = state.partner && islanderOf(state.partner.id);
+  const isl = (i, uid) => i && { species: i.species, variant: i.variant, outfit: i.outfit, mood: moodOf(uid) };
+  const counts = {}; for (const c of info.companions) counts[c] = (counts[c] || 0) + 1;
+  const friends = Object.keys(counts).filter((c) => counts[c] >= 3);
+  const guest = friends.length ? friends[Number(taipeiDateStr().replace(/-/g, "")) % friends.length] : null;
+  const phase = islandSkies(!!theirI).phase;
+  $("#houseScene").innerHTML = houseSVG({ wall: h.wall, floor: h.floor, layout: h.layout, phase, edit: houseEdit, me: isl(mineI, state.me.id), them: isl(theirI, state.partner?.id), away: !!state.trip, guest, live });
+  $("#houseMore").innerHTML = `<div class="card house-style"><b>整面換風格</b>
+      <div class="hrow"><span>壁紙</span>${HWALLS.map(([a, b], i) => `<button class="hsw ${h.wall === i ? "on" : ""}" data-w="${i}" style="background:linear-gradient(135deg, ${a} 50%, ${b} 50%)"></button>`).join("")}</div>
+      <div class="hrow"><span>地板</span>${HFLOORS.map(([a, b], i) => `<button class="hsw ${h.floor === i ? "on" : ""}" data-f="${i}" style="background:repeating-linear-gradient(60deg, ${a} 0 8px, ${b} 8px 10px)"></button>`).join("")}</div>
+      <p class="muted small">相框會輪播最近的隨拍、明信片牆是旅行寄回來的明信片、存錢罐水位跟存錢進度一樣、月曆圈著下一個約定。旅途中遇過 3 次的夥伴會來作客。</p></div>`;
+  $("#houseMore").querySelectorAll("[data-w]").forEach((b) => b.onclick = () => saveHouse({ wall: Number(b.dataset.w) }));
+  $("#houseMore").querySelectorAll("[data-f]").forEach((b) => b.onclick = () => saveHouse({ floor: Number(b.dataset.f) }));
+  $("#houseScene").querySelectorAll(".hslot").forEach((el) => el.onclick = (e) => { e.stopPropagation(); houseSlot(el.dataset.k, h, info); });
+  // 相框每 4 秒換一張
+  clearInterval(houseRot);
+  if (live.photos.length > 1) { let i = 0; houseRot = setInterval(() => { const img = document.querySelector("#houseScene .hph"); if (!img) return clearInterval(houseRot); i = (i + 1) % live.photos.length; img.setAttribute("href", live.photos[i]); }, 4000); }
+}
+async function nextMark() {
+  const today = taipeiDateStr();
+  try {
+    const end = new Date(Date.parse(today) + 60 * 864e5).toISOString().slice(0, 10);
+    const ev = (await api.events(today, end))[0];
+    if (ev) return { month: `${Number(ev.day.slice(5, 7))}月`, label: `${Number(ev.day.slice(5, 7))}/${Number(ev.day.slice(8))} ${ev.title}`.slice(0, 9) };
+  } catch {}
+  const ann = state.couple?.anniversary;
+  if (ann) { const y = Number(today.slice(0, 4)); let d = `${y}-${ann.slice(5)}`; if (d < today) d = `${y + 1}-${ann.slice(5)}`; return { month: `${Number(d.slice(5, 7))}月`, label: `${Number(d.slice(5, 7))}/${Number(d.slice(8))} 紀念日` }; }
+  return { month: `${Number(today.slice(5, 7))}月`, label: "" };
+}
+function houseSlot(k, h, info) {
+  const p = h.layout[k];
+  const whoName = (by) => (!by ? "" : by === state.me.id ? "你擺的" : `${pname()}擺的`);
+  if (!houseEdit) { if (p && HITEMS[p.id]) toast(`${HITEMS[p.id].n}${p.by ? "・" + whoName(p.by) : ""}`); return; }
+  const type = HSLOTS[k].t;
+  const list = Object.entries(HITEMS).filter(([, it]) => it.t === type);
+  sheet(`<h3>${type === "wall" ? "牆面" : type === "rug" ? "地毯" : "地板"}要放什麼？</h3><p class="muted small">${p && HITEMS[p.id] ? `現在是「${HITEMS[p.id].n}」${p.by ? "，" + whoName(p.by) : ""}` : "這格還是空的"}</p>
+    <div class="hgrid">${list.map(([id, it]) => { const ok = isGot(id, h.got, info); return `<button class="hit ${ok ? "" : "locked"} ${p?.id === id ? "cur" : ""}" data-id="${id}"><svg viewBox="0 0 100 100">${it.svg({})}</svg>${it.n}<span class="src">${ok ? it.src + (it.live ? "・會動" : "") : "🔒 " + it.lock}</span></button>`; }).join("")}
+      ${p ? `<button class="hit" data-id=""><svg viewBox="0 0 100 100"><path d="M30 40 h40 l-4 44 h-32 z" fill="#E9E6DF" stroke="#7A6656" stroke-width="2"/><path d="M26 40 h48 M42 34 h16" stroke="#7A6656" stroke-width="2.4" stroke-linecap="round"/></svg>收起來<span class="src">放回倉庫</span></button>` : ""}</div>
+    <button class="btn ghost wide" data-x>關閉</button>`, (s, close) => {
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelectorAll("[data-id]").forEach((b) => b.onclick = () => {
+      const id = b.dataset.id;
+      if (id && !isGot(id, h.got, info)) return toast(HITEMS[id].lock);
+      const layout = { ...h.layout };
+      if (id) layout[k] = { id, by: state.me.id }; else delete layout[k];
+      close(); saveHouse({ layout }, id ? `放好${HITEMS[id].n}了` : "收起來了");
+    });
+  });
+}
 
 // ---------- 跨年：煙火、倒數、新年願望、今年回顧 ----------
 function tpClock() { const p = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date()); return { md: p.slice(5, 10), hms: p.slice(11, 19) }; }
@@ -1079,6 +1166,7 @@ async function refresh() {
   if (driveOn()) flushDrive();
   // 正在日記或生活頁打字時，對方那邊的即時更新不要把畫面洗掉
   const typing = tab !== "island" && document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
+  houseCache = null; // 另一半改了小屋時重新讀
   if (!typing) render();
   if (state.couple) { preloadHug(); handlePokes(); }
   if (state.couple) { giftCheck(); unlockCheck(); xmasHello(); nyHello(); }
