@@ -6,7 +6,7 @@ import { ACCESSORIES, ITEM, SLOT_TABS, THEME_TABS, WISH_CATEGORIES, MOOD_PRESETS
 import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
 import { FACES } from "./dressup.js";
 import { taipeiDateStr } from "./questions.js";
-import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar } from "./pages2.js";
+import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar, DIARY_MOODS } from "./pages2.js";
 import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip, isXmasSeason } from "./travel.js";
 import { BAG, BAG_ITEM, COMPANIONS, COMPANION, companionArt, meetCompanion } from "./companions.js";
 import { CITIES, WX, getWeather, cachedWeather, phaseOf, wxIcon } from "./weather.js";
@@ -161,6 +161,7 @@ function renderIsland(v) {
   </section>
   ${trip ? quizBanner(away) : ""}
   ${back ? `<button class="postcard-banner" id="pcBanner">📮 明信片寄到了！點開看看</button>` : ""}
+  ${nyInfo().on ? `<div class="ny-banner"><button id="nyWishBtn">🎯 ${nyInfo().year} 新年願望</button><button id="nyRevBtn">📖 ${nyInfo().year - 1} 年回顧</button></div>` : ""}
   <div class="island-actions">
     <button class="btn" id="statusBtn">${myS ? esc(myS.emoji) + " 換狀態" : "🙂 狀態"}</button>
     <button class="btn poke-btn" id="pokeBtn" ${!theirI || away ? "disabled" : ""}>👉 戳戳</button>
@@ -177,6 +178,8 @@ function renderIsland(v) {
   $("#awaySign")?.addEventListener("click", openTravel);
   $("#pcBanner")?.addEventListener("click", () => openPostcard(trip));
   $("#quizBanner")?.addEventListener("click", openQuiz);
+  $("#nyWishBtn")?.addEventListener("click", () => openNyWishes(nyInfo().year));
+  $("#nyRevBtn")?.addEventListener("click", () => openYearReview(nyInfo().year - 1));
   $("#myStatusChip")?.addEventListener("click", openStatus);
   $("#pokeBtn").onclick = doPoke;
   $("#myI")?.addEventListener("click", () => { flashFace("me", "happy", 1400); setTimeout(() => openWardrobe("self"), 450); });
@@ -215,23 +218,32 @@ function weatherFx(kind) {
 }
 // 兩半各畫一次：同一座島、各自的天空和天氣，中間柔和地接起來
 // 聖誕活動：12 月整個月島上有聖誕佈置；12/24、12/25 不管真實天氣都會下雪
+function nyHello() {
+  const n = nyInfo(); if (!n.on) return;
+  const opened = taipeiDateStr().slice(5) <= "01-03";
+  const k = `ci_ny_${n.year}_${opened ? "open" : "start"}`;
+  try { if (localStorage.getItem(k)) return; localStorage.setItem(k, "1"); } catch { return; }
+  setTimeout(() => toast(opened ? `🎉 新年快樂！${n.year} 的新年願望打開了，去看看對方寫了什麼吧` : `🎆 跨年活動開始了！一起寫下 ${n.year} 的新年願望吧`, 5000), 1800);
+}
 function xmasHello() {
   if (!xmasSeason()) return;
   const k = "ci_xmas_" + taipeiDateStr().slice(0, 4);
   try { if (localStorage.getItem(k)) return; localStorage.setItem(k, "1"); } catch { return; }
   setTimeout(() => toast("🎄 小島換上聖誕佈置了！🎵 裡也多了聖誕音樂盒", 4500), 1500);
 }
-const xmasSeason = () => taipeiDateStr().slice(5, 7) === "12";
+const xmasSeason = () => { const md = taipeiDateStr().slice(5); return md >= "12-01" && md <= "12-28"; };
+// 跨年活動：每年 12/29～1/3；year 是要迎接的那一年
+function nyInfo() { const d = taipeiDateStr(), md = d.slice(5), y = Number(d.slice(0, 4)); const on = md >= "12-29" || md <= "01-03"; return { on, year: md >= "12-29" ? y + 1 : y, opened: md <= "01-03" || md < "12-29" }; }
 const xmasSnowDay = () => ["12-24", "12-25"].includes(taipeiDateStr().slice(5));
 function islandSkies(hasPartner) {
   const me = wxOf("me"), pt = hasPartner ? wxOf("partner") : me;
   const pm = phaseOf(me), pp = phaseOf(pt), km = me?.kind || "clear", kp = pt?.kind || "clear";
   const same = !hasPartner || (pm === pp && km === kp);
-  const xm = xmasSeason(), eve = xmasSnowDay();
+  const xm = xmasSeason(), eve = xmasSnowDay(), nyy = nyInfo().on ? nyInfo().year : 0;
   const snowFx = eve ? `<div class="wxfx xsnow">${weatherFx("snow")}</div>` : "";
   const chip = (who, w, ph, name) => `<button class="wx-chip ${who}" id="wx-${who}">${w ? `${wxIcon(w, ph)} ${esc(w.city)} ${w.temp}°` : `🌤️ ${esc(wxCity(who))}`}${hasPartner ? `<small>${esc(name)}</small>` : ""}</button>`;
-  const sky = same ? `${sceneSVG({ phase: pm, kind: km, xmas: xm })}<div class="wxfx">${weatherFx(km)}</div>${snowFx}`
-    : `${sceneSVG({ phase: pp, kind: kp, side: "left", xmas: xm })}<div class="sky-right">${sceneSVG({ phase: pm, kind: km, side: "right", mailbox: false, xmas: xm })}</div>
+  const sky = same ? `${sceneSVG({ phase: pm, kind: km, xmas: xm, ny: nyy })}<div class="wxfx">${weatherFx(km)}</div>${snowFx}`
+    : `${sceneSVG({ phase: pp, kind: kp, side: "left", xmas: xm, ny: nyy })}<div class="sky-right">${sceneSVG({ phase: pm, kind: km, side: "right", mailbox: false, xmas: xm, ny: nyy })}</div>
        <div class="wxfx half-left">${weatherFx(kp)}</div><div class="wxfx half-right">${weatherFx(km)}</div>${snowFx}`;
   return { html: sky + (hasPartner ? chip("partner", pt, pp, pname()) : "") + chip("me", me, pm, "你"), phase: pm };
 }
@@ -454,6 +466,91 @@ setInterval(() => {
   } else if (r < 0.75) flashFace(who, "yawn", 2200);
   else flashFace(who, "wink", 900);
 }, 7000);
+
+// ---------- 跨年：煙火、倒數、新年願望、今年回顧 ----------
+function tpClock() { const p = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei", hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date()); return { md: p.slice(5, 10), hms: p.slice(11, 19) }; }
+function spawnFirework(sc) {
+  const cols = ["#F3D36B", "#E98478", "#8FB8DE", "#9CC3A6", "#C9A6D8", "#FFFFFF"], c = cols[Math.floor(Math.random() * cols.length)];
+  const el = document.createElement("div");
+  el.className = "fw"; el.style.left = 8 + Math.random() * 84 + "%"; el.style.top = 6 + Math.random() * 34 + "%"; el.style.setProperty("--c", c);
+  el.innerHTML = Array.from({ length: 14 }, (_, i) => `<i style="--a:${(i / 14) * 360}deg"></i>`).join("");
+  sc.append(el); setTimeout(() => el.remove(), 1700);
+}
+let nyOverlay = null;
+setInterval(() => {
+  const n = nyInfo(); if (!n.on || tab !== "island" || document.hidden) { nyOverlay?.remove(); nyOverlay = null; return; }
+  const sc = document.querySelector(".scene"); if (!sc) return;
+  const { md, hms } = tpClock();
+  const counting = md === "12-31" && hms >= "23:59:50", celebrating = md === "01-01" && hms < "00:02:00";
+  if (counting || celebrating) {
+    if (!nyOverlay || !sc.contains(nyOverlay)) { nyOverlay?.remove(); nyOverlay = document.createElement("div"); nyOverlay.className = "ny-count"; sc.append(nyOverlay); }
+    const txt = counting ? String(60 - Number(hms.slice(6))) : `🎉 新年快樂！<small>${n.year}</small>`;
+    if (nyOverlay.dataset.t !== txt) { nyOverlay.dataset.t = txt; nyOverlay.classList.toggle("cel", celebrating); nyOverlay.innerHTML = `<b>${txt}</b>`; if (celebrating) navigator.vibrate?.([60, 40, 60]); }
+  } else if (nyOverlay) { nyOverlay.remove(); nyOverlay = null; }
+  const night = sc.classList.contains("ph-night") || sc.classList.contains("ph-dusk");
+  if (celebrating) { spawnFirework(sc); spawnFirework(sc); }
+  else if (night && Math.random() < 0.55) spawnFirework(sc);
+}, 1000);
+
+async function openNyWishes(year) {
+  let list = [], counts = { mine: 0, theirs: 0 };
+  try { [list, counts] = await Promise.all([api.nyWishes(year), api.nyWishCounts(year)]); } catch (e) { return toast("讀取失敗：" + e.message); }
+  const open = taipeiDateStr() >= `${year}-01-01`;
+  const mine = list.filter((w) => w.mine), theirs = list.filter((w) => !w.mine);
+  const row = (w) => `<li class="nyw ${w.done ? "done" : ""}">${open ? `<button class="nyw-ck" data-ck="${w.id}" aria-label="完成">${w.done ? "✅" : "⬜"}</button>` : "<span>✨</span>"}<span class="nyw-t">${esc(w.body)}</span>${w.mine ? `<button class="del sm" data-del="${w.id}" aria-label="刪除">×</button>` : ""}</li>`;
+  const done = list.filter((w) => w.done).length;
+  sheet(`<h3>🎯 ${year} 新年願望</h3>
+    <p class="muted small">${open ? `兩個人一起許下的願望都在這裡，做到了就打勾。${list.length ? `目前完成 ${done}/${list.length} 個。` : ""}` : `寫下明年想一起做的事。${year}/1/1 00:00 之前，兩個人都看不到對方寫了什麼，跨年那一刻一起打開。`}</p>
+    <form class="row nyw-form" id="nywf" style="margin:8px 0"><input class="input" id="nywi" maxlength="60" placeholder="例如：一起去看一次日出"><button class="btn primary">許願</button></form>
+    <p class="snd-h">你的願望（${mine.length}）</p><ul class="nyw-list">${mine.map(row).join("") || `<li class="muted small">還沒寫，想到什麼都可以寫</li>`}</ul>
+    <p class="snd-h">${esc(pname())} 的願望（${open ? theirs.length : counts.theirs}）</p>
+    ${open ? `<ul class="nyw-list">${theirs.map(row).join("") || `<li class="muted small">${esc(pname())} 還沒寫</li>`}</ul>`
+      : `<div class="nyw-lock">🔒 ${counts.theirs ? `${esc(pname())} 已經寫了 ${counts.theirs} 個願望` : `${esc(pname())} 還沒寫`}<br><span class="muted small">${year}/1/1 00:00 一起打開</span></div>`}
+    <button class="btn ghost wide" data-x>好</button>`, (s, close) => {
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelector("#nywf").onsubmit = async (e) => {
+      e.preventDefault(); const v = s.querySelector("#nywi").value.trim(); if (!v) return;
+      try { await api.addNyWish(year, v); close(); toast("許好願了 ✨"); openNyWishes(year); } catch (er) { toast("出了點問題：" + er.message); }
+    };
+    s.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => { try { await api.deleteNyWish(b.dataset.del); close(); openNyWishes(year); } catch (er) { toast(er.message); } });
+    s.querySelectorAll("[data-ck]").forEach((b) => b.onclick = async () => {
+      const w = list.find((x) => x.id === b.dataset.ck);
+      try { await api.toggleNyWish(w.id, !w.done); close(); if (!w.done) toast("🎉 又完成一個願望了！"); openNyWishes(year); } catch (er) { toast(er.message); }
+    });
+  });
+}
+
+async function openYearReview(y) {
+  let st, wishes = [];
+  try { [st, wishes] = await Promise.all([api.yearStats(y), api.nyWishes(y).catch(() => [])]); } catch (e) { return toast("讀取失敗：" + e.message); }
+  const money2 = (n) => "$" + Math.round(n).toLocaleString("zh-TW");
+  const moodTop = (() => { const c = {}; for (const m of st.moods) c[m] = (c[m] || 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1])[0]; })();
+  const places = [...new Set(st.trips.map((t) => t.dest).filter((d) => DEST[d]))];
+  const pals = [...new Set(st.trips.map((t) => t.companion).filter((c) => COMPANION[c]))];
+  const cats = {}; for (const e of st.ledger) cats[e.category] = (cats[e.category] || 0) + e.amount;
+  const spent = st.ledger.reduce((a, e) => a + e.amount, 0), topCat = Object.entries(cats).sort((a, b) => b[1] - a[1])[0];
+  const CATN = { food: "🍜 餐飲", grocery: "🛒 日用", home: "🏠 居家", transport: "🚗 交通", date: "💕 約會", fun: "🎬 娛樂", gift: "🎁 禮物", travel: "✈️ 旅行", health: "💊 醫療", clothes: "👕 服飾", sub: "📱 訂閱", pet: "🐾 寵物", other: "📦 其他" };
+  const ann = state.couple?.anniversary, endDay = taipeiDateStr() < `${y}-12-31` ? taipeiDateStr() : `${y}-12-31`;
+  const together = ann ? Math.max(0, Math.round((Date.parse(endDay) - Date.parse(ann)) / 864e5) + 1) : null;
+  const stat = (icon, big, label) => `<div class="yr-stat"><span>${icon}</span><b>${big}</b><small>${label}</small></div>`;
+  const wd = wishes.filter((w) => w.done).length;
+  sheet(`<div class="yr"><h3>📖 ${y} 年的我們</h3>
+    ${together ? `<p class="yr-lead">到 ${Number(endDay.slice(5, 7))}/${Number(endDay.slice(8))}，我們在一起第 <b>${together}</b> 天</p>` : ""}
+    <div class="yr-grid">
+      ${stat("📖", st.diaryMine + st.diaryTheirs, `篇交換日記<br>你 ${st.diaryMine}・${esc(pname())} ${st.diaryTheirs}`)}
+      ${stat("💬", st.qaPairs, "題每日一問<br>兩個人都回答了")}
+      ${stat("📸", st.snaps, "張隨拍")}
+      ${stat("🧳", st.trips.length, "次一起旅行")}
+      ${stat("🐷", money2(st.saved), "一起存下來的錢")}
+      ${stat("🎯", st.wishesDone, "個願望清單完成")}
+    </div>
+    ${moodTop ? `<div class="card yr-card">今年日記裡最常出現的心情是 <b>${(() => { const m = DIARY_MOODS.find((x) => x.key === moodTop[0]); return m ? esc(m.icon + " " + m.label) : esc(moodTop[0]); })()}</b>（${moodTop[1]} 次）</div>` : ""}
+    ${places.length ? `<div class="card yr-card"><b>📮 島民今年去過</b><p>${places.map((d) => esc(DEST[d].name)).join("、")}</p>${pals.length ? `<p class="muted small">路上遇見：${pals.map((c) => esc(COMPANION[c].name)).join("、")}</p>` : ""}</div>` : ""}
+    ${spent ? `<div class="card yr-card"><b>🧾 共同花費 ${money2(spent)}</b>${topCat ? `<p class="muted small">花最多的是 ${CATN[topCat[0]] || "其他"}（${money2(topCat[1])}）</p>` : ""}</div>` : ""}
+    ${wishes.length ? `<div class="card yr-card"><b>🎯 ${y} 新年願望完成 ${wd}/${wishes.length}</b><ul class="nyw-list">${wishes.map((w) => `<li class="nyw ${w.done ? "done" : ""}"><span>${w.done ? "✅" : "⬜"}</span><span class="nyw-t">${esc(w.body)}</span></li>`).join("")}</ul></div>` : ""}
+    <p class="yr-end">謝謝這一年的每一天 ❤️</p>
+    <button class="btn primary wide" data-x>收進心裡</button></div>`, (s, close) => s.querySelector("[data-x]").onclick = close);
+}
 
 // ---------- 背景聲音 ----------
 setWeatherSource(() => { const me = state?.weather?.me || (state && wxOf("me")); return { kind: me?.kind || "clear", phase: phaseOf(me) }; });
@@ -789,7 +886,8 @@ async function drawWishes(box) {
   const wishes = await api.wishes();
   const cat = (k) => WISH_CATEGORIES.find((c) => c.key === k) || WISH_CATEGORIES.at(-1);
   box.className = "";
-  box.innerHTML = `
+  const nyY = nyInfo().on ? nyInfo().year : Number(taipeiDateStr().slice(0, 4)), revY = taipeiDateStr().slice(5) >= "12-29" ? nyY - 1 : Number(taipeiDateStr().slice(0, 4)) - 1;
+  box.innerHTML = `<div class="ny-banner in-mem"><button id="nyWishM">🎯 ${nyY} 新年願望</button><button id="nyRevM">📖 ${revY} 年回顧</button></div>
     <form class="card form" id="wf"><div class="row" style="margin:0"><input class="input" name="title" required maxlength="30" placeholder="想一起做的事，例如：看新上映的動畫"></div>
       <div class="row" style="margin:0"><select class="input" name="cat">${WISH_CATEGORIES.map((c) => `<option value="${c.key}">${c.icon} ${c.label}</option>`).join("")}</select><button class="btn primary">加入</button></div></form>
     ${wishes.map((w) => {
@@ -800,6 +898,8 @@ async function drawWishes(box) {
           <div class="muted small">${w.done_at ? `${esc(tpDate(w.done_at))} 完成` : rewards.length ? `完成可解鎖：${rewards.join("、")}` : c.label}</div></div>
         ${w.done_at ? "" : `<button class="del" data-del="${w.id}" aria-label="刪除">×</button>`}</div>`;
     }).join("") || `<div class="card muted">還沒有願望，寫下第一個吧。</div>`}`;
+  $("#nyWishM").onclick = () => openNyWishes(nyY);
+  $("#nyRevM").onclick = () => openYearReview(revY);
   const f = $("#wf");
   f.onsubmit = (e) => { e.preventDefault(); act(() => api.addWish(f.title.value.trim(), f.cat.value), "加進願望清單了"); };
   box.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => act(() => api.deleteWish(b.dataset.del)));
@@ -967,7 +1067,7 @@ async function refresh() {
   const typing = tab !== "island" && document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
   if (!typing) render();
   if (state.couple) { preloadHug(); handlePokes(); }
-  if (state.couple) { giftCheck(); unlockCheck(); xmasHello(); }
+  if (state.couple) { giftCheck(); unlockCheck(); xmasHello(); nyHello(); }
   document.dispatchEvent(new Event("ci-refresh"));
 }
 async function boot() {

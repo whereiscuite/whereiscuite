@@ -80,7 +80,7 @@ const XMAS_DEST = { key: "xmastown", name: "聖誕小鎮", season: "xmas", sky: 
     <path d="M60 70 Q100 82 120 76 M180 76 Q210 84 240 70" stroke="#7A6656" stroke-width="1" fill="none"/>${[[72, 75], [88, 78], [104, 78], [196, 79], [212, 79], [228, 75]].map(([x, y], k) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${["#F3D36B", "#E98478", "#9CC8E8"][k % 3]}"/>`).join("")}
     ${[[20, 40], [60, 56], [100, 30], [200, 44], [230, 60], [270, 28], [120, 64], [180, 22], [290, 70], [10, 70]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="#FFFFFF" opacity=".9"/>`).join("")}`,
   msg: (a, b) => `${a}和${b}走進了下著雪的聖誕小鎮，大樹上的燈一盞一盞亮起來，空氣裡都是熱可可的味道。` };
-export const isXmasSeason = (iso) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(iso ? new Date(iso) : new Date()).slice(5, 7) === "12";
+export const isXmasSeason = (iso) => { const md = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(iso ? new Date(iso) : new Date()).slice(5); return md >= "12-01" && md <= "12-28"; };
 export const DEST = Object.fromEntries([...DESTS, XMAS_DEST].map((d) => [d.key, d]));
 
 // 一張明信片：插畫＋兩位島民＋文案

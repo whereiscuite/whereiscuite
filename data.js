@@ -229,6 +229,31 @@ function demoApi() {
     async addSaving(goalId, amount, note) { db.savings.push({ id: uid(), goal: goalId, author: me(), amount, note, at: nowIso() }); save(); },
     async deleteSaving(id) { db.savings = db.savings.filter((s) => !(s.id === id && s.author === me())); save(); },
     async setTripFund(goalId) { for (const g of db.goals) g.is_trip_fund = g.id === goalId; save(); },
+    // ---- 新年願望（1/1 之前只看得到自己寫的）----
+    async nyWishes(year) {
+      const open = taipeiDateStr() >= `${year}-01-01`;
+      return (db.nyw || []).filter((w) => w.year === year && (w.author === me() || open)).map((w) => ({ id: w.id, body: w.body, mine: w.author === me(), done: !!w.done_at }));
+    },
+    async nyWishCounts(year) { const l = (db.nyw || []).filter((w) => w.year === year); return { mine: l.filter((w) => w.author === me()).length, theirs: l.filter((w) => w.author !== me()).length }; },
+    async addNyWish(year, body) { (db.nyw ??= []).push({ id: uid(), year, author: me(), body: body.slice(0, 60), done_at: null, at: nowIso() }); save(); },
+    async deleteNyWish(id) { db.nyw = (db.nyw || []).filter((w) => !(w.id === id && w.author === me())); save(); },
+    async toggleNyWish(id, done) { const w = (db.nyw || []).find((x) => x.id === id); if (w) w.done_at = done ? nowIso() : null; save(); },
+    // ---- 今年回顧 ----
+    async yearStats(y) {
+      const inY = (iso) => iso && taipeiDateStr(new Date(iso)).startsWith(String(y));
+      const diary = db.diary.filter((e) => String(e.day).startsWith(String(y)));
+      const dqIds = Object.values(db.dqs).filter((d) => String(d.date).startsWith(String(y))).map((d) => d.id);
+      const ledger = (db.ledger || []).filter((e) => e.scope === "shared" && e.kind === "expense" && String(e.day).startsWith(String(y)));
+      return {
+        diaryMine: diary.filter((e) => e.author === me()).length, diaryTheirs: diary.filter((e) => e.author !== me()).length, moods: diary.map((e) => e.mood),
+        qaPairs: dqIds.filter((id) => db.answers.filter((a) => a.dq === id).length >= 2).length,
+        snaps: db.snaps.filter((s) => inY(s.at)).length,
+        trips: db.trips.filter((t) => inY(t.opened_at)).map((t) => ({ dest: t.dest, companion: t.companion || null })),
+        saved: db.savings.filter((s) => s.amount > 0 && inY(s.at)).reduce((a, s) => a + s.amount, 0),
+        ledger: ledger.map((e) => ({ amount: e.amount, category: e.category })),
+        wishesDone: db.wishes.filter((w) => inY(w.done_at)).length,
+      };
+    },
     // ---- 記帳本 ----
     async ledger(from, to) {
       return (db.ledger || []).filter((e) => e.day >= from && e.day <= to && (e.scope === "shared" || !e.private || e.created_by === me()))
@@ -499,6 +524,39 @@ async function supabaseApi() {
       must(await sb.from("savings_goals").update({ is_trip_fund: false }).eq("couple_id", cid).eq("is_trip_fund", true));
       if (goalId) must(await sb.from("savings_goals").update({ is_trip_fund: true }).eq("id", goalId));
     },
+    // ---- 新年願望（1/1 之前只看得到自己寫的）----
+    async nyWishes(year) {
+      const rows = must(await sb.from("ny_wishes").select("*").eq("couple_id", cid).eq("year", year).order("created_at"));
+      return rows.map((w) => ({ id: w.id, body: w.body, mine: w.author_id === myId, done: !!w.done_at }));
+    },
+    async nyWishCounts(year) { return must(await sb.rpc("ny_wish_counts", { p_year: year })); },
+    async addNyWish(year, body) { must(await sb.from("ny_wishes").insert({ couple_id: cid, author_id: myId, year, body: body.slice(0, 60) })); },
+    async deleteNyWish(id) { must(await sb.from("ny_wishes").delete().eq("id", id)); },
+    async toggleNyWish(id, done) { must(await sb.from("ny_wishes").update({ done_at: done ? nowIso() : null }).eq("id", id)); },
+    // ---- 今年回顧 ----
+    async yearStats(y) {
+      const from = `${y}-01-01`, to = `${y}-12-31`, fromTs = `${y}-01-01T00:00:00+08:00`, toTs = `${y + 1}-01-01T00:00:00+08:00`;
+      const cnt = (r) => { if (r.error) throw new Error(r.error.message); return r.count || 0; };
+      const [diary, dqs, snaps, trips, saves, ledger, wishesDone] = await Promise.all([
+        sb.from("diary_entries").select("author_id, mood").eq("couple_id", cid).gte("day", from).lte("day", to).then(must),
+        sb.from("daily_questions").select("id").eq("couple_id", cid).gte("assigned_on", from).lte("assigned_on", to).then(must),
+        sb.from("snaps").select("id", { count: "exact", head: true }).eq("couple_id", cid).gte("created_at", fromTs).lt("created_at", toTs).then(cnt),
+        sb.from("trips").select("dest, companion").eq("couple_id", cid).gte("opened_at", fromTs).lt("opened_at", toTs).then(must),
+        sb.from("savings_entries").select("amount").eq("couple_id", cid).gt("amount", 0).gte("created_at", fromTs).lt("created_at", toTs).then(must),
+        sb.from("ledger_entries").select("amount, category").eq("couple_id", cid).eq("scope", "shared").eq("kind", "expense").gte("day", from).lte("day", to).then(must),
+        sb.from("wishes").select("id", { count: "exact", head: true }).eq("couple_id", cid).gte("done_at", fromTs).lt("done_at", toTs).then(cnt),
+      ]);
+      let qaPairs = 0;
+      if (dqs.length) {
+        const ans = must(await sb.from("answers").select("daily_question_id, user_id").in("daily_question_id", dqs.map((d) => d.id)));
+        const by = {}; for (const a of ans) (by[a.daily_question_id] ??= new Set()).add(a.user_id);
+        qaPairs = Object.values(by).filter((s) => s.size >= 2).length;
+      }
+      return {
+        diaryMine: diary.filter((e) => e.author_id === myId).length, diaryTheirs: diary.filter((e) => e.author_id !== myId).length, moods: diary.map((e) => e.mood),
+        qaPairs, snaps, trips, saved: saves.reduce((a, s) => a + s.amount, 0), ledger, wishesDone,
+      };
+    },
     // ---- 記帳本 ----
     async ledger(from, to) {
       const rows = must(await sb.from("ledger_entries").select("*").eq("couple_id", cid).gte("day", from).lte("day", to).order("day", { ascending: false }).order("created_at", { ascending: false }));
@@ -594,7 +652,7 @@ async function supabaseApi() {
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "ledger_entries", "ledger_budgets"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "ledger_entries", "ledger_budgets", "ny_wishes"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
       ch.subscribe();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });

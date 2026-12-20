@@ -128,8 +128,8 @@ export const COMPANIONS = [
   { id: "fox", name: "狐狸 阿橘", likes: ["onigiri", "radio"], places: ["lantern", "maple", "desert"], hint: "喜歡熱鬧的音樂，也喜歡米飯做的點心" },
   { id: "duckling", name: "小鴨 呱呱", likes: ["cookie", "radio"], places: ["lake", "tea", "sunflower"], hint: "會跟著音樂搖來搖去，也愛吃碎餅乾" },
   { id: "seal", name: "海豹 圓圓", likes: ["fish", "honey"], places: ["sea", "lighthouse", "snow"], hint: "圓滾滾的，喜歡魚，也偷偷喜歡甜的" },
-  { id: "reindeer", name: "麋鹿寶寶 叮叮", season: "xmas", likes: ["candycane", "carrot"], places: ["xmastown", "snow"], hint: "🎄 聖誕限定：喜歡拐杖糖，只在 12 月的聖誕季出現" },
-  { id: "snowman", name: "小雪人 白白", season: "xmas", likes: ["scarf", "candycane"], places: ["xmastown", "snow", "stars"], hint: "🎄 聖誕限定：怕熱，喜歡圍巾，只在 12 月的聖誕季出現" },
+  { id: "reindeer", name: "麋鹿寶寶 叮叮", season: "xmas", likes: ["candycane", "carrot"], places: ["xmastown", "snow"], hint: "🎄 聖誕限定：喜歡拐杖糖，只在聖誕季（12/1～12/28）出現" },
+  { id: "snowman", name: "小雪人 白白", season: "xmas", likes: ["scarf", "candycane"], places: ["xmastown", "snow", "stars"], hint: "🎄 聖誕限定：怕熱，喜歡圍巾，只在聖誕季（12/1～12/28）出現" },
   { id: "bee", name: "熊蜂 嗡嗡", likes: ["honey", "strawberry"], places: ["sunflower", "sakura", "tea"], hint: "在花田附近嗡嗡飛，愛甜甜的東西" },
 ];
 ART.bee = () => `${shadow(18)}

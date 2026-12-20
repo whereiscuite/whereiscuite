@@ -10,7 +10,7 @@ export const AMBIENTS = [
   { id: "hearth", emoji: "🛋️", name: "暖爐" },
 ];
 // 音樂：聖誕音樂盒只在 12 月出現
-const inDecember = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(new Date()).slice(5, 7) === "12";
+const inDecember = () => { const md = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(new Date()).slice(5); return md >= "12-01" && md <= "12-28"; };
 export const musicOptions = () => [
   { id: "off", emoji: "🔇", name: "不要" },
   { id: "box", emoji: "🎼", name: "音樂盒" },

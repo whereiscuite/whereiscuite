@@ -132,9 +132,29 @@ export const XMAS_QUESTIONS = [
 ];
 export const isXmasQuestionDay = (dateStr) => { const md = dateStr.slice(5); return md >= "12-22" && md <= "12-28"; };
 export function questionTextFor(dateStr) {
+  if (isNyQuestionDay(dateStr)) {
+    const y = Number(dateStr.slice(0, 4)) - (dateStr.slice(5) <= "01-03" ? 1 : 0);
+    const n = Math.round((Date.parse(dateStr) - Date.parse(y + "-12-29")) / 864e5);
+    return NY_QUESTIONS[n % NY_QUESTIONS.length];
+  }
   if (isXmasQuestionDay(dateStr)) {
     const n = Math.round((Date.parse(dateStr) - Date.parse(dateStr.slice(0, 4) + "-12-22")) / 864e5);
     return XMAS_QUESTIONS[n % XMAS_QUESTIONS.length];
   }
   return QUESTIONS[questionIndexFor(dateStr)][0];
 }
+
+// 跨年限定題（每年 12/29～1/3）
+export const NY_QUESTIONS = [
+  "今年我們之間最好笑的一個瞬間是什麼？",
+  "用三個詞形容我們的這一年。",
+  "如果我們的這一年是一部電影，片名會叫什麼？",
+  "今年我做的哪一件事最讓你心動？",
+  "今年吃過最難忘的一餐是哪一頓？為什麼？",
+  "今年你偷偷為我做過、但我可能不知道的一件事？",
+  "明年最想跟我一起學會或挑戰的一件事是什麼？",
+  "明年的我們，你希望多一點什麼、少一點什麼？",
+  "跨年倒數的那一刻，你最想在哪裡、做什麼？",
+  "寫一句話給一年後的我們。",
+];
+export const isNyQuestionDay = (dateStr) => { const md = dateStr.slice(5); return md >= "12-29" || md <= "01-03"; };

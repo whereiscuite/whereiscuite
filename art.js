@@ -33,7 +33,7 @@ const SKY = {
 const GREY = { sky: ["#C3CBD2", "#E8E8E4"], sea: "#9DAEB8", nightSky: ["#363C4E", "#555B6C"], nightSea: "#465163" };
 const cloud = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})" fill="${fill}"><ellipse cx="0" cy="8" rx="30" ry="12"/><circle cx="-12" cy="2" r="13"/><circle cx="8" cy="-4" r="17"/><circle cx="24" cy="4" r="11"/></g>`;
 let skySeq = 0;
-export function sceneSVG({ phase = "day", kind = "clear", side = null, mailbox = true, xmas = false } = {}) {
+export function sceneSVG({ phase = "day", kind = "clear", side = null, mailbox = true, xmas = false, ny = 0 } = {}) {
   const gid = `sky${++skySeq}`;
   const P = SKY[phase] || SKY.day, wet = ["cloudy", "rain", "storm", "fog", "snow"].includes(kind), night = phase === "night";
   const sky = wet ? (night ? GREY.nightSky : GREY.sky) : P.sky, sea = wet ? (night ? GREY.nightSea : GREY.sea) : P.sea;
@@ -57,7 +57,7 @@ export function sceneSVG({ phase = "day", kind = "clear", side = null, mailbox =
     <ellipse cx="180" cy="266" rx="176" ry="40" fill="${sand}"/>
     <ellipse cx="180" cy="256" rx="152" ry="30" fill="${grass}"/>
     <path d="M70 248 q6 -4 12 0 M270 252 q6 -4 12 0 M168 270 q6 -4 12 0" stroke="#7A6656" stroke-width="1.4" fill="none" opacity=".25" stroke-linecap="round"/>
-    ${xmas ? xmasDeco(night) : ""}
+    ${xmas ? xmasDeco(night) : ""}${ny ? nyDeco(night, ny) : ""}
     ${mailbox ? "" : "<!--"}<g transform="translate(30 190)" class="mailbox" role="button" aria-label="回憶信箱"><rect x="10" y="20" width="4" height="40" rx="2" fill="#C9A27E"/><rect x="0" y="0" width="24" height="22" rx="9" fill="#E2A99B" stroke="#7A6656" stroke-width="1.8"/><path d="M5 9 h14" stroke="#FBF7F0" stroke-width="1.8" stroke-linecap="round"/>${xmas ? `<path d="M7 -1 q5 -5 10 0 q-5 5 -10 0 z M12 -1 l-3 6 M12 -1 l3 6" fill="#D2584C" stroke="#D2584C" stroke-width="1.6"/><circle cx="12" cy="-1" r="2" fill="#B9433A"/>` : ""}</g>${mailbox ? "" : "-->"}
   </svg>`;
 }
@@ -87,5 +87,20 @@ function xmasDeco(night) {
       <path d="M7 16 q7 4 14 0 l1 3 q-8 4 -16 0 z" fill="#D2584C"/><path d="M18 18 l2 7 l3 -1 l-2 -7 z" fill="#D2584C"/>
       <circle cx="14" cy="22" r="1" fill="#7A6656"/><circle cx="14" cy="27" r="1" fill="#7A6656"/>
     </g>
+  </g>`;
+}
+
+// 跨年佈置：天空掛一串彩旗、中間立一塊新年小木牌綁著氣球（ny 是要迎接的年份）
+function nyDeco(night, year) {
+  const cols = ["#E98478", "#F3D36B", "#8FB8DE", "#9CC3A6", "#C9A6D8"];
+  const flags = Array.from({ length: 15 }, (_, i) => { const x = 14 + i * 23, y = 128 + Math.sin((i / 14) * Math.PI) * 18; return `<path d="M${x} ${y} l9 0 l-4.5 11 z" fill="${cols[i % 5]}" stroke="#7A6656" stroke-width="1"/>`; }).join("");
+  const balloon = (x, y, c, dx) => `<path d="M${x} ${y + 12} q${dx} 16 ${dx * 0.4} 34" stroke="#7A6656" stroke-width="1" fill="none"/><ellipse cx="${x}" cy="${y}" rx="8" ry="10" fill="${c}" stroke="#7A6656" stroke-width="1.4"/><path d="M${x - 3} ${y - 4} q2 -3 5 -2" stroke="#FFFFFF" stroke-width="1.6" fill="none" opacity=".7"/>`;
+  return `<g class="ny-deco">
+    <path d="M14 128 Q180 164 346 128" stroke="#7A6656" stroke-width="1" fill="none" opacity=".7"/>${flags}
+    ${balloon(166, 176, "#E98478", 6)}${balloon(194, 172, "#8FB8DE", -6)}${balloon(180, 166, "#F3D36B", 0)}
+    <rect x="178" y="214" width="4" height="22" fill="#A97E5C"/>
+    <rect x="158" y="198" width="44" height="20" rx="4" fill="#F3E3C8" stroke="#7A6656" stroke-width="1.6"/>
+    <text x="180" y="212" text-anchor="middle" font-size="10" font-weight="700" fill="#B9584C" font-family="sans-serif">${year}</text>
+    ${night ? `<circle cx="180" cy="208" r="26" fill="#F3D36B" opacity=".08"/>` : ""}
   </g>`;
 }
