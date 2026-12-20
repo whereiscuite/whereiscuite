@@ -331,6 +331,21 @@ async function supabaseApi() {
   const { createClient } = await import("https://esm.sh/@supabase/supabase-js@2");
   const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   const must = (r) => { if (r.error) throw new Error(r.error.message); return r.data; };
+  // 照片連結一次給 7 天，存在手機裡重複使用；同一張照片的網址不變，手機才能直接用存好的圖，不必每次重新下載
+  const SIGN_TTL = 7 * 86400, SIGN_KEY = "ci_sign";
+  let signCache = {};
+  try { signCache = JSON.parse(localStorage.getItem(SIGN_KEY) || "{}"); } catch {}
+  async function signPaths(paths) {
+    const now = Date.now(), uniq = [...new Set(paths.filter(Boolean))];
+    const need = uniq.filter((p) => !(signCache[p] && signCache[p].exp - now > 864e5));
+    if (need.length) {
+      const r = must(await sb.storage.from("snaps").createSignedUrls(need, SIGN_TTL));
+      r.forEach((x, i) => { if (x?.signedUrl) signCache[need[i]] = { url: x.signedUrl, exp: now + SIGN_TTL * 1000 }; });
+      for (const k of Object.keys(signCache)) if (signCache[k].exp < now) delete signCache[k];
+      try { localStorage.setItem(SIGN_KEY, JSON.stringify(signCache)); } catch {}
+    }
+    return paths.map((p) => signCache[p]?.url || null);
+  }
   let cid = null, myId = null, partnerId = null;
 
   return {
@@ -447,8 +462,8 @@ async function supabaseApi() {
       }
       const snaps = must(await sb.from("snaps").select("*").eq("couple_id", cid).order("created_at", { ascending: false }).limit(60));
       if (snaps.length) {
-        const signed = must(await sb.storage.from("snaps").createSignedUrls(snaps.map((s) => s.path), 3600));
-        snaps.forEach((s, i) => items.push({ type: "snap", at: s.created_at, url: signed[i]?.signedUrl, caption: s.caption, mine: s.author_id === myId, original: s.original_id || null }));
+        const signed = await signPaths(snaps.map((s) => s.path));
+        snaps.forEach((s, i) => items.push({ type: "snap", at: s.created_at, url: signed[i], caption: s.caption, mine: s.author_id === myId, original: s.original_id || null }));
       }
       items.push(...diaryDays(await this.diaryRange(taipeiDateStr(new Date(Date.now() - 120 * 864e5)), taipeiDateStr())));
       const trips = must(await sb.from("trips").select("*").eq("couple_id", cid).not("opened_at", "is", null).order("opened_at", { ascending: false }).limit(60));
@@ -510,8 +525,8 @@ async function supabaseApi() {
       if (!rows.length) return [];
       const notes = must(await sb.from("diary_notes").select("*").in("entry_id", rows.map((r) => r.id)).order("created_at"));
       const withPhoto = rows.filter((r) => r.photo_path);
-      const signed = withPhoto.length ? must(await sb.storage.from("snaps").createSignedUrls(withPhoto.map((r) => r.photo_path), 3600)) : [];
-      const url = Object.fromEntries(withPhoto.map((r, i) => [r.id, signed[i]?.signedUrl || null]));
+      const signed = withPhoto.length ? await signPaths(withPhoto.map((r) => r.photo_path)) : [];
+      const url = Object.fromEntries(withPhoto.map((r, i) => [r.id, signed[i] || null]));
       return rows.map((e) => ({
         id: e.id, mine: e.author_id === myId, day: e.day, mood: e.mood, body: e.body, photo: url[e.id] || null, original: e.photo_original_id || null, updated_at: e.updated_at,
         notes: notes.filter((n) => n.entry_id === e.id).map((n) => ({ id: n.id, mine: n.author_id === myId, kind: n.kind, body: n.body, at: n.created_at })),
