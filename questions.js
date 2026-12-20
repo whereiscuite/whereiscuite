@@ -113,7 +113,7 @@ export function questionIndexFor(dateStr) {
   return ((days % QUESTIONS.length) + QUESTIONS.length) % QUESTIONS.length; // 0-based
 }
 
-// 聖誕限定題（每年 12/19～12/26，依序出題；跟 SQL 的 today_question() 規則一致）
+// 聖誕限定題（每年 12/22～12/28，依序出題；跟 SQL 的 today_question() 規則一致）
 export const XMAS_QUESTIONS = [
   "你小時候曾經相信聖誕老人嗎？是什麼時候、怎麼發現真相的？",
   "雪人和薑餅人吵架了，你站哪一邊？理由要很有說服力。",
@@ -130,10 +130,10 @@ export const XMAS_QUESTIONS = [
   "如果聖誕老人只能幫你實現一個關於「我們」的願望，你會許什麼？",
   "今年最想謝謝我的一件事是什麼？",
 ];
-export const isXmasQuestionDay = (dateStr) => { const md = dateStr.slice(5); return md >= "12-19" && md <= "12-26"; };
+export const isXmasQuestionDay = (dateStr) => { const md = dateStr.slice(5); return md >= "12-22" && md <= "12-28"; };
 export function questionTextFor(dateStr) {
   if (isXmasQuestionDay(dateStr)) {
-    const n = Math.round((Date.parse(dateStr) - Date.parse(dateStr.slice(0, 4) + "-12-19")) / 864e5);
+    const n = Math.round((Date.parse(dateStr) - Date.parse(dateStr.slice(0, 4) + "-12-22")) / 864e5);
     return XMAS_QUESTIONS[n % XMAS_QUESTIONS.length];
   }
   return QUESTIONS[questionIndexFor(dateStr)][0];
