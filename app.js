@@ -7,7 +7,7 @@ import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
 import { FACES } from "./dressup.js";
 import { taipeiDateStr } from "./questions.js";
 import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar } from "./pages2.js";
-import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip } from "./travel.js";
+import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip, isXmasSeason } from "./travel.js";
 import { BAG, BAG_ITEM, COMPANIONS, COMPANION, companionArt, meetCompanion } from "./companions.js";
 import { CITIES, WX, getWeather, cachedWeather, phaseOf, wxIcon } from "./weather.js";
 import { pushSupported, pushPermission, currentSub, enablePush, disablePush, wrapNotify } from "./push.js";
@@ -280,7 +280,7 @@ function openTravel() {
     ${ok ? `<div class="bag" id="packBox"></div>` : ""}
     <button class="btn ghost wide pal-book" id="palBook">🐾 旅途夥伴圖鑑</button>
     <div class="row"><button class="btn ghost" data-x>晚點再說</button><button class="btn primary" data-go ${ok ? "" : "disabled"}>${ok ? "不等了，先出發" : `還差 ${10 - e} 點`}</button></div>`, (s, close) => {
-    const SLOT = { food: { label: "便當", icon: "🍱", items: BAG.food }, gear: { label: "行李", icon: "🎒", items: BAG.gear } };
+    const SLOT = { food: { label: "便當", icon: "🍱", items: BAG.food.filter((x) => !x.season || isXmasSeason()) }, gear: { label: "行李", icon: "🎒", items: BAG.gear } };
     let choosing = null, busy = false;
     const souvenirPick = () => { const pool = ACCESSORIES.filter((i) => !isUnlocked(i.id, state.unlocks) && i.unlock.type !== "default"); return pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null; };
     const started = (byMe) => { close(); toast(api.mode === "demo" ? "🧳 便當和行李都準備好了，出發！（示範模式 2 分鐘後回來）" : "🧳 便當和行李都準備好了，兩位島民出發囉！"); if (byMe) api.notify("trip_start").catch(() => {}); refresh(); };
@@ -335,14 +335,14 @@ async function openPalBook() {
   sheet(`<h3>🐾 旅途夥伴圖鑑 ${seen}/${COMPANIONS.length}</h3>
     <p class="muted small">出門前準備的便當和行李，會影響路上遇到誰。還沒遇過的夥伴，這裡有一點小提示。</p>
     <div class="pal-grid">${COMPANIONS.map((c) => { const n = count(c.id); return `<div class="pal ${n ? "" : "unknown"}">
-      <svg viewBox="0 0 100 100">${companionArt(c.id)}</svg><b>${n ? esc(c.name) : "？？？"}</b>
+      <svg viewBox="0 0 100 100">${companionArt(c.id)}</svg>${c.season ? `<span class="pill o-both">🎄 聖誕限定</span>` : ""}<b>${n ? esc(c.name) : "？？？"}</b>
       <span class="muted small">${n ? `遇見過 ${n} 次・喜歡 ${c.likes.map((l) => BAG_ITEM[l]?.emoji || "").join("")}` : esc(c.hint)}</span></div>`; }).join("")}</div>
     <button class="btn ghost wide" data-x>好</button>`, (s, close) => s.querySelector("[data-x]").onclick = close);
 }
 async function openPostcard(trip) {
   try {
     const r = resolveTrip(trip, state.tripAnswers || []);
-    const pal = meetCompanion(trip.id, trip.bag || [], r.dest);
+    const pal = meetCompanion(trip.id, trip.bag || [], r.dest, isXmasSeason(trip.started_at));
     const t = await api.openTrip(trip.id, r.dest, r.bonus, pal);
     const fresh = t.souvenir && ITEM[t.souvenir] && !isUnlocked(t.souvenir, state.unlocks) ? [{ item_id: t.souvenir, source: "trip", memory_tag: `${taipeiDateStr()} ${DEST[t.dest]?.name || "旅行"}帶回來的紀念品` }] : [];
     if (fresh.length) await api.unlock(fresh);

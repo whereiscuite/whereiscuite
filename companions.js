@@ -105,6 +105,7 @@ export const BAG = {
     { id: "fish", emoji: "🐟", name: "小魚乾" },
     { id: "honey", emoji: "🍯", name: "蜂蜜罐" },
     { id: "carrot", emoji: "🥕", name: "胡蘿蔔" },
+    { id: "candycane", emoji: "🍬", name: "拐杖糖", season: "xmas" },
   ],
   gear: [
     { id: "scope", emoji: "🔭", name: "望遠鏡" },
@@ -127,6 +128,8 @@ export const COMPANIONS = [
   { id: "fox", name: "狐狸 阿橘", likes: ["onigiri", "radio"], places: ["lantern", "maple", "desert"], hint: "喜歡熱鬧的音樂，也喜歡米飯做的點心" },
   { id: "duckling", name: "小鴨 呱呱", likes: ["cookie", "radio"], places: ["lake", "tea", "sunflower"], hint: "會跟著音樂搖來搖去，也愛吃碎餅乾" },
   { id: "seal", name: "海豹 圓圓", likes: ["fish", "honey"], places: ["sea", "lighthouse", "snow"], hint: "圓滾滾的，喜歡魚，也偷偷喜歡甜的" },
+  { id: "reindeer", name: "麋鹿寶寶 叮叮", season: "xmas", likes: ["candycane", "carrot"], places: ["xmastown", "snow"], hint: "🎄 聖誕限定：喜歡拐杖糖，只在 12 月的聖誕季出現" },
+  { id: "snowman", name: "小雪人 白白", season: "xmas", likes: ["scarf", "candycane"], places: ["xmastown", "snow", "stars"], hint: "🎄 聖誕限定：怕熱，喜歡圍巾，只在 12 月的聖誕季出現" },
   { id: "bee", name: "熊蜂 嗡嗡", likes: ["honey", "strawberry"], places: ["sunflower", "sakura", "tea"], hint: "在花田附近嗡嗡飛，愛甜甜的東西" },
 ];
 ART.bee = () => `${shadow(18)}
@@ -136,6 +139,22 @@ ART.bee = () => `${shadow(18)}
   <path d="M42 44 q-4 -10 -8 -12 M58 44 q4 -10 8 -12" stroke="${INK}" stroke-width="1.8" fill="none" stroke-linecap="round"/><circle cx="34" cy="32" r="2.4" fill="${INK}"/><circle cx="66" cy="32" r="2.4" fill="${INK}"/>
   ${eyes(42, 58, 54)}${blush(35, 65, 60)}${smile(50, 60)}
   <path d="M50 86 l0 6" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`;
+ART.reindeer = () => `${shadow(22)}
+  <path d="M34 30 C30 18 22 16 18 10 M30 22 L22 22 M66 30 C70 18 78 16 82 10 M70 22 L78 22" stroke="${INK}" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M34 30 C30 18 22 16 18 10 M30 22 L22 22 M66 30 C70 18 78 16 82 10 M70 22 L78 22" stroke="#C9A27E" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+  <path d="M26 42 C14 38 12 32 18 30 C24 30 30 34 32 40 Z M74 42 C86 38 88 32 82 30 C76 30 70 34 68 40 Z" fill="#B98762" ${o()}/>
+  <ellipse cx="50" cy="74" rx="18" ry="16" fill="#B98762" ${o()}/><ellipse cx="50" cy="78" rx="10" ry="10" fill="#EAD7BF"/>
+  <path d="M38 70 q12 8 24 0 l2 4 q-14 9 -28 0 z" fill="#D2584C"/><circle cx="50" cy="80" r="3" fill="#F3D36B" ${o(1.2)}/>
+  <path d="M42 86 v5 M58 86 v5" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M42 86 v5 M58 86 v5" stroke="#9C7356" stroke-width="2.6" stroke-linecap="round"/>
+  <ellipse cx="50" cy="46" rx="19" ry="18" fill="#B98762" ${o()}/><ellipse cx="50" cy="54" rx="10" ry="7" fill="#EAD7BF"/>
+  ${eyes(42, 58, 43)}${blush(35, 65, 51)}<circle cx="50" cy="51" r="4" fill="#D9534A" ${o(1.2)}/><circle cx="48.6" cy="49.6" r="1.1" fill="#fff"/>${smile(50, 56)}`;
+ART.snowman = () => `${shadow(24)}
+  <circle cx="50" cy="72" r="21" fill="#FFFFFF" ${o()}/><circle cx="50" cy="40" r="16" fill="#FFFFFF" ${o()}/>
+  <path d="M36 22 h28 l-3 -12 h-22 z" fill="#5D6B85" ${o()}/><path d="M33 22 h34" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><path d="M33 22 h34" stroke="#5D6B85" stroke-width="2" stroke-linecap="round"/>
+  <path d="M35 52 q15 8 30 0 l1 5 q-16 9 -32 0 z" fill="#D2584C" ${o(1.4)}/><path d="M58 56 l3 12 l6 -2 l-3 -11 z" fill="#D2584C" ${o(1.4)}/>
+  <path d="M29 66 l-12 -10 M71 66 l12 -10 M20 59 l-4 1 M80 59 l4 1" stroke="#8B6A50" stroke-width="2.4" stroke-linecap="round"/>
+  ${eyes(44, 56, 38, 2.4)}${blush(38, 62, 45)}<path d="M50 42 l9 2 l-9 2 z" fill="#E8955A"/>
+  <circle cx="50" cy="68" r="1.8" fill="${INK}"/><circle cx="50" cy="77" r="1.8" fill="${INK}"/>`;
 export const COMPANION = Object.fromEntries(COMPANIONS.map((c) => [c.id, c]));
 export const companionArt = (id) => (ART[id] ? ART[id]() : "");
 
@@ -147,15 +166,16 @@ export function seeded(str) {
 }
 
 // 決定這趟會不會遇到夥伴、遇到誰：行李越對味越容易遇到，目的地也有影響
-export function meetCompanion(tripId, bag = [], dest) {
+export function meetCompanion(tripId, bag = [], dest, xmas = false) {
   const rnd = seeded("meet" + tripId);
-  const liked = COMPANIONS.filter((c) => c.likes.some((l) => bag.includes(l))).length;
+  const pool = COMPANIONS.filter((c) => !c.season || (c.season === "xmas" && (xmas || dest === "xmastown")));
+  const liked = pool.filter((c) => c.likes.some((l) => bag.includes(l))).length;
   const chance = Math.min(0.85, 0.3 + bag.length * 0.12 + (liked ? 0.1 : 0));
   if (rnd() > chance) return null;
-  const w = COMPANIONS.map((c) => 1 + 4 * c.likes.filter((l) => bag.includes(l)).length + (c.places.includes(dest) ? 2.5 : 0));
+  const w = pool.map((c) => 1 + 4 * c.likes.filter((l) => bag.includes(l)).length + (c.places.includes(dest) ? 2.5 : 0) + (c.season && dest === "xmastown" ? 4 : 0));
   let x = rnd() * w.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < w.length; i++) { x -= w[i]; if (x <= 0) return COMPANIONS[i].id; }
-  return COMPANIONS[COMPANIONS.length - 1].id;
+  for (let i = 0; i < w.length; i++) { x -= w[i]; if (x <= 0) return pool[i].id; }
+  return pool[pool.length - 1].id;
 }
 
 // 夥伴在明信片裡的位置：左右、大小、偶爾從邊邊探出頭

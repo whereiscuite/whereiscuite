@@ -66,7 +66,22 @@ export const DESTS = [
       <path d="M252 132 v-22 a6 6 0 0 1 12 0 v22 M246 118 h-6 v-8 M270 114 h6 v-8" stroke="#7E9A72" stroke-width="5" fill="none" stroke-linecap="round"/>`,
     msg: (a, b) => `${a}和${b}騎著駱駝找到一片小綠洲，喝到旅途中最甜的一口水。` },
 ];
-export const DEST = Object.fromEntries(DESTS.map((d) => [d.key, d]));
+// 聖誕季限定（每年 12 月）：不在一般目的地名單裡，只有聖誕季出門才可能抵達
+const XMAS_DEST = { key: "xmastown", name: "聖誕小鎮", season: "xmas", sky: ["#B9C6DE", "#EEF1F7"],
+  art: () => `${stars([[30, 20], [70, 34], [250, 18], [280, 40], [140, 14]])}
+    <path d="M0 112 Q150 100 300 114 V180 H0 Z" fill="#F7F9FC"/><path d="M0 150 Q150 140 300 152 V180 H0 Z" fill="#E9EEF5"/>
+    ${house(22, 86, 34, 26, "#E7C9A8", "#B9584C")}${house(244, 84, 36, 28, "#D9B89A", "#6F8F78")}
+    <path d="M19 86 L39 68 L59 86" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M241 84 L262 64 L283 84" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <rect x="31" y="96" width="8" height="8" fill="#F6D98A"/><rect x="254" y="94" width="8" height="8" fill="#F6D98A"/>
+    <rect x="146" y="104" width="8" height="10" fill="#A97E5C" ${L}/>
+    <path d="M150 34 L176 106 H124 Z" fill="#5E9470" ${L}/><path d="M150 28 L170 80 H130 Z" fill="#6AA27B" ${L}/>
+    <path d="M150 22 l2.4 5 l5.4 .7 l-4 3.8 l1 5.4 l-4.8 -2.6 l-4.8 2.6 l1 -5.4 l-4 -3.8 l5.4 -.7 z" fill="#F3D36B" ${L}/>
+    ${[[140, 60, "#E98478"], [158, 66, "#F3D36B"], [146, 82, "#9CC8E8"], [160, 92, "#E98478"], [136, 96, "#F3D36B"], [152, 48, "#9CC8E8"]].map(([x, y, c]) => `<circle cx="${x}" cy="${y}" r="3" fill="${c}"/>`).join("")}
+    <path d="M60 70 Q100 82 120 76 M180 76 Q210 84 240 70" stroke="#7A6656" stroke-width="1" fill="none"/>${[[72, 75], [88, 78], [104, 78], [196, 79], [212, 79], [228, 75]].map(([x, y], k) => `<circle cx="${x}" cy="${y}" r="2.4" fill="${["#F3D36B", "#E98478", "#9CC8E8"][k % 3]}"/>`).join("")}
+    ${[[20, 40], [60, 56], [100, 30], [200, 44], [230, 60], [270, 28], [120, 64], [180, 22], [290, 70], [10, 70]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="#FFFFFF" opacity=".9"/>`).join("")}`,
+  msg: (a, b) => `${a}和${b}走進了下著雪的聖誕小鎮，大樹上的燈一盞一盞亮起來，空氣裡都是熱可可的味道。` };
+export const isXmasSeason = (iso) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(iso ? new Date(iso) : new Date()).slice(5, 7) === "12";
+export const DEST = Object.fromEntries([...DESTS, XMAS_DEST].map((d) => [d.key, d]));
 
 // 一張明信片：插畫＋兩位島民＋文案
 // ---------- 旅途小挑戰：兩人各自選，選擇決定目的地 ----------
@@ -105,7 +120,9 @@ export function resolveTrip(trip, answers) {
     return { q: c.q, mine: m && c.opts[m.choice], theirs: t && c.opts[t.choice], match };
   }).filter(Boolean);
   if (!pool || !pool.length) pool = ALL();
-  const dest = pool[hash(trip.id) % pool.length];
+  let dest = pool[hash(trip.id) % pool.length];
+  // 聖誕季出門：有機會抵達聖誕小鎮，帶了拐杖糖一定會到
+  if (isXmasSeason(trip.started_at) && ((trip.bag || []).includes("candycane") || hash(trip.id + "xmas") % 100 < 35)) dest = "xmastown";
   const bonus = Math.min(5, same * 2 + (ids.length && same === ids.length ? 1 : 0));
   return { dest, bonus, recap, same, total: ids.length };
 }
