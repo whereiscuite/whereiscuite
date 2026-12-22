@@ -507,6 +507,14 @@ async function renderHouse(v) {
   let h, info;
   try { ({ h, info } = await loadHouse()); } catch (e) { $("#houseScene").innerHTML = `<p class="muted small center pad">讀取失敗：${esc(e.message)}</p>`; return; }
   if (!$("#houseScene")) return;
+  // 2.17.1：已經布置過的小屋補上暖爐和餐桌（只做一次，空格才放、小圓桌換成餐桌）
+  if (!h.got.includes("_fx1")) {
+    const L = { ...h.layout }, has = (id) => Object.values(L).some((x) => x?.id === id);
+    if (!has("heater")) { const k = ["f2", "f3", "f1", "f4"].find((s) => !L[s]); if (k) L[k] = { id: "heater" }; }
+    if (!has("dining")) { const k = Object.keys(L).find((s) => L[s]?.id === "table") || ["f3", "f2", "f4", "f1"].find((s) => !L[s]); if (k) L[k] = { id: "dining" }; }
+    h.layout = L; h.got = [...h.got, "_fx1"]; houseCache = h;
+    api.saveHouse({ layout: L, got: h.got }).catch(() => {});
+  }
   // 新拿到的特殊家具（旅行、夥伴、節日）：記下來，之後一直留著
   const fresh = Object.keys(HITEMS).filter((id) => HITEMS[id].need && !h.got.includes(id) && isGot(id, h.got, info));
   if (fresh.length) { h.got = [...h.got, ...fresh]; api.saveHouse({ got: h.got }).catch(() => {}); toast(`🎁 小屋拿到新家具：${fresh.map((id) => HITEMS[id].n).join("、")}`); }
@@ -525,10 +533,11 @@ async function renderHouse(v) {
   const guest = friends.length ? friends[Number(taipeiDateStr().replace(/-/g, "")) % friends.length] : null;
   const phase = islandSkies(!!theirI).phase;
   $("#houseScene").innerHTML = houseSVG({ wall: h.wall, floor: h.floor, layout: h.layout, phase, edit: houseEdit, me: isl(mineI, state.me.id), them: isl(theirI, state.partner?.id), away: !!state.trip, guest, live });
-  $("#houseMore").innerHTML = `<div class="card house-style"><b>整面換風格</b>
+  // 整面換風格只在「布置」時出現
+  $("#houseMore").innerHTML = !houseEdit ? `<p class="muted small house-tip">點家具可以看是誰擺的。想換家具、壁紙或地板，按右上角「✏️ 布置」。</p>` : `<div class="card house-style"><b>🎨 整面換風格</b>
       <div class="hrow"><span>壁紙</span>${HWALLS.map(([a, b], i) => `<button class="hsw ${h.wall === i ? "on" : ""}" data-w="${i}" style="background:linear-gradient(135deg, ${a} 50%, ${b} 50%)"></button>`).join("")}</div>
       <div class="hrow"><span>地板</span>${HFLOORS.map(([a, b], i) => `<button class="hsw ${h.floor === i ? "on" : ""}" data-f="${i}" style="background:repeating-linear-gradient(60deg, ${a} 0 8px, ${b} 8px 10px)"></button>`).join("")}</div>
-      <p class="muted small">相框會輪播最近的隨拍、明信片牆是旅行寄回來的明信片、存錢罐水位跟存錢進度一樣、月曆圈著下一個約定。旅途中遇過 3 次的夥伴會來作客。</p></div>`;
+      <p class="muted small">點上面虛線格子放家具；這裡換整面的壁紙和地板。改完按「✅ 完成」。</p></div>`;
   $("#houseMore").querySelectorAll("[data-w]").forEach((b) => b.onclick = () => saveHouse({ wall: Number(b.dataset.w) }));
   $("#houseMore").querySelectorAll("[data-f]").forEach((b) => b.onclick = () => saveHouse({ floor: Number(b.dataset.f) }));
   $("#houseScene").querySelectorAll(".hslot").forEach((el) => el.onclick = (e) => { e.stopPropagation(); houseSlot(el.dataset.k, h, info); });
