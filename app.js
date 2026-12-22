@@ -151,7 +151,7 @@ function renderIsland(v) {
     <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="houseBtn" aria-label="小屋">🏡</button><button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button><button class="nourish snd-btn ${soundOn() ? "on" : ""}" id="soundBtn" aria-label="背景聲音">${soundOn() ? "🎵" : "🔇"}</button></div>
   </header>
   <section class="scene ph-${phase} ${back ? "has-mail" : ""} ${away ? "riding" : ""}">
-    ${away ? rideScene(trip, mineI, theirI, phase) + skies.chips : skies.html}
+    ${away ? rideScene(trip, mineI, theirI, phase, skies.kind) + skies.chips : skies.html}
     ${away ? `<div class="away-wrap"><div class="away-status">${awayChip(mineI.name, myS, true)}${theirI ? awayChip(theirI.name, theirS, false) : ""}</div>
       <button class="away-sign" id="awaySign">${SIGN_SVG}<b>🧳 ${names} 去旅行了</b><small>${etaText(trip.returns_at)}</small></button></div>` : `${theirI ? `<button class="islander partner" id="partnerI">${bubble(theirS, "them")}
         ${avatarSVG(theirI.species, theirI.variant, theirI.outfit, moodOf(state.partner.id), { withScene: false, face: tempFace("partner") })}
@@ -250,7 +250,7 @@ function islandSkies(hasPartner) {
     : `${sceneSVG({ phase: pp, kind: kp, side: "left", xmas: xm, ny: nyy })}<div class="sky-right">${sceneSVG({ phase: pm, kind: km, side: "right", mailbox: false, xmas: xm, ny: nyy })}</div>
        <div class="wxfx half-left">${weatherFx(kp)}</div><div class="wxfx half-right">${weatherFx(km)}</div>${snowFx}`;
   const chips = (hasPartner ? chip("partner", pt, pp, pname()) : "") + chip("me", me, pm, "你");
-  return { html: sky + chips, chips, phase: pm };
+  return { html: sky + chips, chips, phase: pm, kind: km };
 }
 function openWeather(who = "me") {
   const w = wxOf(who), mine = who === "me";
@@ -417,11 +417,11 @@ async function openPostcard(trip) {
 }
 
 // 旅行中：兩隻島民騎白色摩托車雙載；這趟誰騎車記在 trip.driver（舊的旅行沒有記，就由自己騎）
-function rideScene(trip, mineI, theirI, phase) {
+function rideScene(trip, mineI, theirI, phase, kind) {
   const me = { species: mineI.species, variant: mineI.variant, outfit: mineI.outfit };
   const them = theirI ? { species: theirI.species, variant: theirI.variant, outfit: theirI.outfit } : null;
   const partnerDrives = them && trip.driver && trip.driver !== state.me.id;
-  return rideSVG({ driver: partnerDrives ? them : me, passenger: partnerDrives ? me : them, phase });
+  return rideSVG({ driver: partnerDrives ? them : me, passenger: partnerDrives ? me : them, phase, kind });
 }
 const awayChip = (name, st, mine) => `<${mine ? 'button id="myStatusChip"' : "div"} class="astatus ${st ? "" : "empty"}"><b>${esc(name)}</b>${st ? `${esc(st.emoji)} ${esc(st.text)}` : mine ? "設定狀態" : "還沒設定狀態"}</${mine ? "button" : "div"}>`;
 // ---------- 旅途小挑戰 ----------
@@ -569,8 +569,8 @@ async function renderHouse(v) {
   const counts = {}; for (const c of info.companions) counts[c] = (counts[c] || 0) + 1;
   const friends = Object.keys(counts).filter((c) => counts[c] >= 3);
   const guest = friends.length ? friends[Number(taipeiDateStr().replace(/-/g, "")) % friends.length] : null;
-  const phase = islandSkies(!!theirI).phase;
-  $("#houseScene").innerHTML = houseSVG({ wall: h.wall, floor: h.floor, layout: h.layout, phase, edit: houseEdit, me: isl(mineI, state.me.id), them: isl(theirI, state.partner?.id), away: !!state.trip, guest, live });
+  const { phase, kind } = islandSkies(!!theirI);
+  $("#houseScene").innerHTML = houseSVG({ wall: h.wall, floor: h.floor, layout: h.layout, phase, kind, edit: houseEdit, me: isl(mineI, state.me.id), them: isl(theirI, state.partner?.id), away: !!state.trip, guest, live });
   // 整面換風格只在「布置」時出現
   $("#houseMore").innerHTML = !houseEdit ? `<p class="muted small house-tip">點家具可以看是誰擺的。想換家具、壁紙或地板，按右上角「✏️ 布置」。</p>` : `<div class="card house-style"><b>🎨 整面換風格</b>
       <div class="hrow"><span>壁紙</span>${HWALLS.map(([a, b], i) => `<button class="hsw ${h.wall === i ? "on" : ""}" data-w="${i}" style="background:linear-gradient(135deg, ${a} 50%, ${b} 50%)"></button>`).join("")}</div>

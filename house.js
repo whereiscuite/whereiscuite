@@ -3,6 +3,9 @@ import { avatarSVG } from "./art.js";
 import { companionArt } from "./companions.js";
 
 const INK = "#7A6656";
+// 月亮跟小島上的一樣：彎彎的月牙
+const crescent = (x, y, r) => `<path d="M${x} ${y} a${r} ${r} 0 1 0 ${r * 0.8} ${r * 1.6} a${r * 0.8} ${r * 0.8} 0 1 1 ${-r * 0.8} ${-r * 1.6} z" fill="#F4E7C6"/>`;
+
 const o = (w = 2) => `stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
 export const ITEMS = {
   // 牆面
@@ -31,9 +34,13 @@ export const ITEMS = {
   plant: { n: "龜背芋", t: "floor", src: "基本", svg: () => `<path d="M36 70 h28 l-4 24 h-20 z" fill="#D9B38C" ${o()}/>${[[-30, 30], [0, 22], [28, 30], [-16, 44], [16, 42]].map(([dx, h], i) => `<path d="M50 70 Q${50 + dx / 2} ${70 - h / 2} ${50 + dx} ${70 - h}" stroke="#5E9470" stroke-width="2" fill="none"/><ellipse cx="${50 + dx}" cy="${70 - h}" rx="11" ry="8" fill="${i % 2 ? "#77AE86" : "#6AA27B"}" ${o(1.4)} transform="rotate(${dx} ${50 + dx} ${70 - h})"/>`).join("")}` },
   lamp: { n: "落地燈", t: "floor", src: "基本", svg: () => `<path d="M34 30 h32 l8 22 h-48 z" fill="#F6E6C8" ${o()}/><path d="M50 52 V90 M38 92 H62" stroke="#8C8478" stroke-width="3.4" stroke-linecap="round"/><ellipse class="flick" cx="50" cy="56" rx="24" ry="8" fill="#FFF1C4" opacity=".5"/>` },
   books: { n: "書櫃", t: "floor", src: "基本", svg: () => `<rect x="18" y="14" width="64" height="80" rx="4" fill="#C9A27E" ${o()}/><path d="M18 40 H82 M18 66 H82" stroke="${INK}" stroke-width="2"/>${[[24, "#E98478"], [32, "#8FB8DE"], [40, "#9CC3A6"], [48, "#F3D36B"], [58, "#C9A6D8"]].map(([x, c], i) => `<rect x="${x}" y="${i % 2 ? 20 : 22}" width="7" height="${i % 2 ? 20 : 18}" fill="${c}" ${o(1)}/><rect x="${x + 4}" y="${i % 2 ? 48 : 46}" width="7" height="${i % 2 ? 18 : 20}" fill="${["#9CC3A6", "#F3D36B", "#E98478", "#8FB8DE", "#C9A6D8"][i]}" ${o(1)}/>`).join("")}<circle cx="66" cy="80" r="7" fill="#77AE86" ${o(1.2)}/>` },
+  dining: { n: "餐桌＋椅子", t: "floor", src: "基本", svg: () => `<path d="M12 56 v36 M12 74 h14 v18 M26 74 v-10" stroke="#8B6A50" stroke-width="4" stroke-linecap="round" fill="none"/><rect x="4" y="50" width="14" height="10" rx="3" fill="#C9A27E" ${o(1.4)}/>
+      <path d="M88 56 v36 M88 74 h-14 v18 M74 74 v-10" stroke="#8B6A50" stroke-width="4" stroke-linecap="round" fill="none"/><rect x="82" y="50" width="14" height="10" rx="3" fill="#C9A27E" ${o(1.4)}/>
+      <rect x="20" y="54" width="60" height="9" rx="3" fill="#C9A27E" ${o()}/><path d="M28 63 V92 M72 63 V92" stroke="#8B6A50" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M22 54 h56 v4 h-56 z" fill="#F8E3DD"/><ellipse cx="42" cy="50" rx="9" ry="3.5" fill="#FFFFFF" ${o(1.3)}/><path d="M37 49 q5 -6 10 0" fill="#E8A87C"/><ellipse cx="60" cy="50" rx="7" ry="3" fill="#FFFFFF" ${o(1.3)}/><path d="M58 46 v-6 h4 v6" fill="#F3D36B" ${o(1)}/>` },
   rug: { n: "圓地毯", t: "rug", src: "基本", svg: () => `<ellipse cx="50" cy="60" rx="46" ry="14" fill="#F2C9C0" ${o(1.6)}/><ellipse cx="50" cy="60" rx="34" ry="9" fill="none" stroke="#FBEDEA" stroke-width="3" stroke-dasharray="4 4"/>` },
   rug2: { n: "條紋地毯", t: "rug", src: "基本", svg: () => `<rect x="6" y="50" width="88" height="20" rx="4" fill="#BFD7E8" ${o(1.6)}/><path d="M6 56 H94 M6 64 H94" stroke="#EAF4FA" stroke-width="3"/>` },
-  heater: { n: "暖爐", t: "floor", src: "旅行", need: { dest: "snow" }, lock: "島民去過「雪國溫泉」就會帶回來", svg: () => `<rect x="20" y="30" width="60" height="62" rx="6" fill="#C46E62" ${o()}/><rect x="30" y="50" width="40" height="32" rx="16" fill="#4A3C34" ${o(1.4)}/><path class="flick" d="M42 80 q-4 -12 6 -18 q-2 8 4 8 q2 -6 4 -10 q8 10 2 20 z" fill="#F3B35E"/><rect x="16" y="26" width="68" height="8" rx="3" fill="#A97E5C" ${o(1.4)}/>` },
+  heater: { n: "暖爐", t: "floor", src: "基本", svg: () => `<rect x="20" y="30" width="60" height="62" rx="6" fill="#C46E62" ${o()}/><rect x="30" y="50" width="40" height="32" rx="16" fill="#4A3C34" ${o(1.4)}/><path class="flick" d="M42 80 q-4 -12 6 -18 q-2 8 4 8 q2 -6 4 -10 q8 10 2 20 z" fill="#F3B35E"/><rect x="16" y="26" width="68" height="8" rx="3" fill="#A97E5C" ${o(1.4)}/>` },
   shell: { n: "貝殼燈", t: "floor", src: "旅行", need: { dest: "sea" }, lock: "島民去過「海邊小鎮」就會帶回來", svg: () => `<path d="M30 70 Q50 20 70 70 Z" fill="#FBEDEA" ${o()}/><path d="M50 30 V70 M40 40 L44 70 M60 40 L56 70" stroke="#E2A99B" stroke-width="1.6"/><rect x="40" y="70" width="20" height="22" rx="3" fill="#BFD7E8" ${o(1.6)}/><ellipse class="flick" cx="50" cy="56" rx="26" ry="18" fill="#FFF1C4" opacity=".35"/>` },
   igloo: { n: "企鵝送的冰雕", t: "floor", src: "夥伴", need: { pal: "penguin" }, lock: "旅途中遇見企鵝啾啾 3 次後收到", svg: () => `<path d="M20 92 Q20 40 50 40 Q80 40 80 92 Z" fill="#EAF4FA" ${o()}/><path d="M26 70 H74 M22 82 H78 M38 52 V70 M62 52 V70 M50 70 V82" stroke="#BFD7E8" stroke-width="1.6"/><path d="M42 92 Q42 76 50 76 Q58 76 58 92 Z" fill="#9CC8E8" ${o(1.4)}/>` },
   tree: { n: "室內聖誕樹", t: "floor", src: "節日", need: { season: "xmas" }, lock: "聖誕季（12/1～12/28）打開小屋就會拿到，之後一直留著", svg: () => `<rect x="44" y="80" width="12" height="12" fill="#A97E5C" ${o(1.4)}/><path d="M50 30 L78 82 H22 Z" fill="#5E9470" ${o()}/><path d="M50 16 L70 56 H30 Z" fill="#77AE86" ${o()}/><path d="M50 8 l2.4 5 l5.4 .7 l-4 3.8 l1 5.4 l-4.8 -2.6 l-4.8 2.6 l1 -5.4 l-4 -3.8 l5.4 -.7 z" fill="#F3D36B"/>${[[40, 48], [58, 44], [36, 70], [62, 68], [50, 60]].map(([x, y], i) => `<circle class="flick" style="animation-delay:${i * .4}s" cx="${x}" cy="${y}" r="3" fill="${["#E98478", "#F3D36B", "#9CC8E8"][i % 3]}"/>`).join("")}` },
@@ -57,17 +64,26 @@ function wallpaper(i) {
   return `<defs>${pat}</defs><rect width="360" height="226" fill="${a}"/><rect width="360" height="226" fill="url(#wp)"/>`;
 }
 function floorSVG(i) { const [a, b] = FLOORS[i]; return `<rect y="226" width="360" height="74" fill="${a}"/>${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `<path d="M${k * 48 - 20} 300 L${k * 48 + 20} 226" stroke="${b}" stroke-width="2"/>`).join("")}<rect y="222" width="360" height="6" fill="#A97E5C"/>`; }
-function windowSVG(t) {
-  const sky = t === "night" ? ["#2E3A5C", "#5A5F86"] : t === "dusk" ? ["#F2B8A0", "#F8E3C8"] : ["#BFE3F2", "#EEF6F2"];
+// 窗外跟小島同一套規則：陰雨天灰灰的、下雨沒有月亮、只有晴朗的夜晚才有星星
+const WET = ["cloudy", "rain", "storm", "fog", "snow"];
+function windowSVG(t, kind = "clear") {
+  const wet = WET.includes(kind), night = t === "night";
+  const sky = wet ? (night ? ["#363C4E", "#555B6C"] : ["#C3CBD2", "#E8E8E4"]) : night ? ["#2E3A5C", "#5A5F86"] : t === "dusk" ? ["#F2B8A0", "#F8E3C8"] : ["#BFE3F2", "#EEF6F2"];
+  const moon = night && kind !== "rain" && kind !== "storm" ? crescent(194, 38, 9) : "";
+  const stars = night && (kind === "clear" || kind === "partly") ? `<circle cx="166" cy="60" r="1.4" fill="#FFF6DA"/><circle cx="180" cy="44" r="1.2" fill="#FFF6DA"/>` : "";
+  const sun = !night && !wet ? `<circle cx="196" cy="50" r="8" fill="${t === "dusk" ? "#F7C98A" : "#FFF1C9"}"/>` : "";
+  const cloud = !night || wet ? `<ellipse cx="168" cy="66" rx="10" ry="4" fill="${wet ? (night ? "#6B7080" : "#F3F3F1") : "#FFFFFF"}" opacity=".9"/>${wet ? `<ellipse cx="198" cy="48" rx="12" ry="5" fill="${night ? "#6B7080" : "#F3F3F1"}" opacity=".9"/>` : ""}` : "";
+  const fall = kind === "rain" || kind === "storm" ? [[158, 52], [172, 74], [186, 58], [200, 78], [164, 86], [194, 40]].map(([x, y]) => `<path d="M${x} ${y} l-2 6" stroke="#B9CBDA" stroke-width="1.4" stroke-linecap="round"/>`).join("")
+    : kind === "snow" ? [[158, 50], [172, 72], [188, 56], [202, 76], [166, 86], [196, 40]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#FFFFFF"/>`).join("") : "";
   return `<defs><linearGradient id="ws" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky[0]}"/><stop offset="1" stop-color="${sky[1]}"/></linearGradient></defs>
     <rect x="148" y="28" width="64" height="76" rx="30" fill="url(#ws)" stroke="${INK}" stroke-width="3"/>
-    ${t === "night" ? `<circle cx="196" cy="48" r="7" fill="#FFF1C9"/><circle cx="166" cy="60" r="1.4" fill="#FFF6DA"/><circle cx="180" cy="44" r="1.2" fill="#FFF6DA"/>` : `<circle cx="196" cy="50" r="8" fill="${t === "dusk" ? "#F7C98A" : "#FFF1C9"}"/><ellipse cx="168" cy="66" rx="10" ry="4" fill="#FFFFFF" opacity=".9"/>`}
+    ${sun}${moon}${stars}${cloud}${fall}
     <path d="M152 92 Q180 78 208 92 V100 H152 Z" fill="${t === "night" ? "#344E54" : "#9CC3A6"}"/>
     <path d="M180 30 V104 M150 66 H210" stroke="${INK}" stroke-width="2.4"/><rect x="142" y="102" width="76" height="8" rx="3" fill="#A97E5C" stroke="${INK}" stroke-width="1.6"/>
     <path d="M138 24 Q150 70 140 112 M222 24 Q210 70 220 112" stroke="#E98478" stroke-width="8" fill="none" opacity=".8"/><path d="M134 22 H226" stroke="#8B6A50" stroke-width="3" stroke-linecap="round"/>`;
 }
 
-export const DEFAULT_LAYOUT = { w1: { id: "frame" }, w3: { id: "cal" }, w4: { id: "cork" }, f1: { id: "sofa" }, f3: { id: "table" }, f4: { id: "plant" }, rug: { id: "rug" } };
+export const DEFAULT_LAYOUT = { w1: { id: "frame" }, w3: { id: "cal" }, w4: { id: "cork" }, f1: { id: "sofa" }, f2: { id: "heater" }, f3: { id: "dining" }, f4: { id: "plant" }, rug: { id: "rug" } };
 // 這件家具拿到了沒：基本款一開始就有；旅行、夥伴、節日的看條件，拿到過的記在 got 裡
 export function isGot(id, got, info) {
   const it = ITEMS[id]; if (!it?.need) return true;
@@ -80,11 +96,11 @@ export function isGot(id, got, info) {
 }
 const K = 0.46; // 島民在屋裡的大小
 function islander(isl, x, cls, y = 200, hop = true) {
-  const inner = avatarSVG(isl.species, isl.variant, isl.outfit || {}, isl.mood || null, { withScene: false }).replace(/^<svg[^>]*>|<\/svg>$/g, "");
+  const inner = avatarSVG(isl.species, isl.variant, { ...(isl.outfit || {}), base: null }, isl.mood || null, { withScene: false }).replace(/^<svg[^>]*>|<\/svg>$/g, "");
   return `<g class="${cls}"><g transform="translate(${x} ${y}) scale(${K})"><g class="${hop ? "hop" : ""}">${inner}</g></g></g>`;
 }
 // opts: { wall, floor, layout, phase, edit, me, them, away, guest, live }
-export function houseSVG({ wall = 0, floor = 0, layout = {}, phase = "day", edit = false, me, them, away = false, guest = null, live = {} }) {
+export function houseSVG({ wall = 0, floor = 0, layout = {}, phase = "day", kind = "clear", edit = false, me, them, away = false, guest = null, live = {} }) {
   const t = phase === "night" ? "night" : phase === "dusk" || phase === "dawn" ? "dusk" : "day";
   const P = layout, sofaSlot = Object.keys(P).find((k) => P[k]?.id === "sofa");
   const item = (k) => { const s = SLOTS[k], p = P[k]; if (!p || !ITEMS[p.id]) return ""; return `<svg x="${s.x}" y="${s.y}" width="${s.s}" height="${s.s}" viewBox="0 0 100 100" overflow="visible" class="hslot" data-k="${k}">${ITEMS[p.id].svg(live)}</svg>`; };
@@ -101,7 +117,7 @@ export function houseSVG({ wall = 0, floor = 0, layout = {}, phase = "day", edit
   const dark = t === "night" ? `<rect width="360" height="300" fill="#2A2440" opacity="${lit ? ".1" : ".22"}"/>` : "";
   const awayNote = away ? `<g><rect x="96" y="246" width="168" height="26" rx="13" fill="#FFFDF9" opacity=".92" stroke="#E7DCCF"/><text x="180" y="263" text-anchor="middle" font-size="11" fill="#7A6656" font-family="sans-serif">島民出門旅行了，留了一盞燈等他們回來</text></g>` : "";
   return `<svg class="house-svg" viewBox="0 0 360 300" preserveAspectRatio="xMidYMid slice">
-      ${wallpaper(wall)}${floorSVG(floor)}${windowSVG(t)}
+      ${wallpaper(wall)}${floorSVG(floor)}${windowSVG(t, kind)}
       <rect y="214" width="360" height="10" fill="#FFFDF7" opacity=".6"/>
       ${item("rug")}${["w1", "w2", "w3", "w4", "f1", "f2", "f3", "f4"].map(item).join("")}
       ${people}${guestSVG}${dark}${awayNote}

@@ -5,6 +5,9 @@ import { ART_CHARACTERS } from "./dressup.js";
 const INK = "#7A6656";
 const SKY = { day: ["#BFE3F2", "#F4F1E6"], dusk: ["#F2B8A0", "#F8E3C8"], night: ["#2E3A5C", "#5A5F86"] };
 const C = ART_CHARACTERS;
+// 月亮跟小島上的一樣：彎彎的月牙
+const crescent = (x, y, r) => `<path d="M${x} ${y} a${r} ${r} 0 1 0 ${r * 0.8} ${r * 1.6} a${r * 0.8} ${r * 0.8} 0 1 1 ${-r * 0.8} ${-r * 1.6} z" fill="#F4E7C6"/>`;
+
 // rider 的第一個參數是 { species, variant, outfit }：沿用身上的衣服，帽子和手上的東西換成安全帽
 function strip(w, fn) { return fn(0) + fn(w); } // 兩段接起來，捲動時不會斷
 function hills(night) {
@@ -31,7 +34,7 @@ function helmet(color) {
 const TAIL_RE = /<path d="M13[46] 1(56|60) C[^"]*"[^>]*\/>|<circle cx="14[46]" cy="16[04]"[^>]*\/>/g;
 function rider(sp, x, y, s, hc, extra = "", noTail = false, flipTail = false) {
   // 拿掉角色原本放在肚子前的兩隻手，騎車時手另外畫（騎車的握把手、後座的抱著前面）
-  const inner = avatarSVG(sp.species, sp.variant, { ...(sp.outfit || {}), headwear: null, prop: null }, null, { withScene: false }).replace(/^<svg[^>]*>|<\/svg>$/g, "")
+  const inner = avatarSVG(sp.species, sp.variant, { ...(sp.outfit || {}), headwear: null, prop: null, base: null }, null, { withScene: false }).replace(/^<svg[^>]*>|<\/svg>$/g, "")
     .replace(/<ellipse cx="(86|114)" cy="146"[^>]*\/>/g, "")
     // 騎車的不顯示尾巴（貓狗的尾巴線條、兔熊的圓尾巴）
     .replace(noTail ? TAIL_RE : /$^/, "");
@@ -70,11 +73,12 @@ function scooter(night) {
 function seat() { return `<path d="M112 198 C114 188 194 186 204 194 L202 202 H114 Z" fill="#8A6A55" stroke="${INK}" stroke-width="2"/>`; }
 
 
-export function rideSVG({ driver: drvIn, passenger: psgIn, phase = "day" }) {
+export function rideSVG({ driver: drvIn, passenger: psgIn, phase = "day", kind = "clear" }) {
   const t = phase === "night" ? "night" : phase === "dusk" || phase === "dawn" ? "dusk" : "day";
-  const night = t === "night", [s1, s2] = SKY[t];
-  const stars = night ? [[30, 30], [80, 60], [140, 24], [220, 50], [300, 28], [330, 80], [180, 90]].map(([x, y], i) => `<circle class="twinkle" style="animation-delay:${i * .3}s" cx="${x}" cy="${y}" r="1.6" fill="#FFF6DA"/>`).join("") + `<circle cx="300" cy="62" r="16" fill="#FFF1C9"/><circle cx="292" cy="56" r="14" fill="${s1}"/>` : "";
-  const sun = t === "day" ? `<circle cx="300" cy="62" r="20" fill="#FFF1C9"/>` : t === "dusk" ? `<circle cx="300" cy="150" r="26" fill="#F7C98A" opacity=".9"/>` : "";
+  const night = t === "night", wet = ["cloudy", "rain", "storm", "fog", "snow"].includes(kind);
+  const [s1, s2] = wet ? (night ? ["#363C4E", "#555B6C"] : ["#C3CBD2", "#E8E8E4"]) : SKY[t];
+  const stars = (night && (kind === "clear" || kind === "partly") ? [[30, 30], [80, 60], [140, 24], [220, 50], [300, 28], [330, 80], [180, 90]].map(([x, y], i) => `<circle class="twinkle" style="animation-delay:${i * .3}s" cx="${x}" cy="${y}" r="1.6" fill="#FFF6DA"/>`).join("") : "") + (night && kind !== "rain" && kind !== "storm" ? crescent(300, 40, 20) : "");
+  const sun = wet ? "" : t === "day" ? `<circle cx="300" cy="62" r="20" fill="#FFF1C9"/>` : t === "dusk" ? `<circle cx="300" cy="150" r="26" fill="#F7C98A" opacity=".9"/>` : "";
   const clouds = !night ? `<g class="far">${strip(360, (o) => `<g fill="#FFFFFF" opacity=".85"><ellipse cx="${o + 60}" cy="70" rx="26" ry="9"/><ellipse cx="${o + 74}" cy="64" rx="14" ry="9"/><ellipse cx="${o + 220}" cy="44" rx="20" ry="7"/><ellipse cx="${o + 232}" cy="39" rx="11" ry="7"/></g>`)}</g>` : "";
   // 後座的兩隻手搭在騎車的人身上；騎車的手握著把手
   const drv = drvIn, psg = psgIn;
