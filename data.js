@@ -174,7 +174,7 @@ function demoApi() {
       }
       for (const s of db.snaps) items.push({ type: "snap", at: s.at, url: s.url, caption: s.caption, mine: s.author === me() });
       items.push(...diaryDays(await this.diaryRange("2000-01-01", "2999-12-31")));
-      for (const t of db.trips) if (t.opened_at) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null });
+      for (const t of db.trips) if (t.opened_at) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null });
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
     },
     // ---- 一起戳戳 ----
@@ -210,6 +210,7 @@ function demoApi() {
       const p = db.pack || {}; const bag = [p.food, p.gear].filter(Boolean), drv = p.driver || null; db.pack = null;
       await this.startTrip("?", souvenir, challenges, bag); demoAssignDriver(drv); save(); return { started: true };
     },
+    async snapPostcard(id, snap) { const t = db.trips.find((x) => x.id === id); if (t && !t.pc_snap) { t.pc_snap = snap; save(); } },
     async setDriver(who) {
       db.pack ??= { food: null, food_by: null, gear: null, gear_by: null };
       db.pack.driver = who === "me" ? me() : who === "partner" ? other() : null; save();
@@ -510,7 +511,7 @@ async function supabaseApi() {
       }
       items.push(...diaryDays(await this.diaryRange(taipeiDateStr(new Date(Date.now() - 120 * 864e5)), taipeiDateStr())));
       const trips = must(await sb.from("trips").select("*").eq("couple_id", cid).not("opened_at", "is", null).order("opened_at", { ascending: false }).limit(60));
-      for (const t of trips) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null });
+      for (const t of trips) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null });
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
     },
     // ---- 一起戳戳 ----
@@ -521,6 +522,7 @@ async function supabaseApi() {
     // ---- 島民旅行 ----
     async startTrip(dest, souvenir, challenges = [], bag = []) { must(await sb.rpc("start_trip", { p_dest: dest, p_souvenir: souvenir, p_hours: 6 + Math.random() * 12, p_challenges: challenges, p_bag: bag.slice(0, 2) })); },
     async packItem(slot, item, souvenir, challenges = []) { return must(await sb.rpc("pack_item", { p_slot: slot, p_item: item || "", p_souvenir: souvenir, p_hours: 6 + Math.random() * 12, p_challenges: challenges })); },
+    async snapPostcard(id, snap) { must(await sb.rpc("snap_postcard", { p_trip: id, p_snap: snap })); },
     async setDriver(who) { must(await sb.rpc("set_driver", { p_driver: who === "me" ? myId : who === "partner" ? partnerId : null })); },
     async departNow(souvenir, challenges = []) { return must(await sb.rpc("depart_now", { p_souvenir: souvenir, p_hours: 6 + Math.random() * 12, p_challenges: challenges })); },
     async companions() { return must(await sb.from("trips").select("companion").eq("couple_id", cid).not("companion", "is", null)).map((t) => t.companion); },
