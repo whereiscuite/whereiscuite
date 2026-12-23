@@ -57,11 +57,13 @@ function monthGrid(ym, cell) {
 //  日記
 // =====================================================================
 let diaryTab = "today", diaryYm = null;
+export const setDiaryTab = (t) => { diaryTab = t; };
 
 export async function renderDiary(v, ctx) {
   const { esc } = ctx;
   diaryYm ??= ymOf(taipeiDateStr());
-  v.innerHTML = `<header class="topbar"><div class="seg mseg"><button data-d="today" class="${diaryTab === "today" ? "on" : ""}">今天</button><button data-d="book" class="${diaryTab === "book" ? "on" : ""}">日記本</button></div></header><div id="dbody"></div>`;
+  // 日記和回憶合在一起：今天寫、日記本翻、回憶看全部、願望清單
+  v.innerHTML = `<header class="topbar"><div class="seg mseg">${[["today", "今天"], ["book", "日記本"], ["mem", "回憶"], ["wish", "願望"]].map(([k, l]) => `<button data-d="${k}" class="${diaryTab === k ? "on" : ""}">${l}</button>`).join("")}</div></header><div id="dbody"></div>`;
   v.querySelectorAll("[data-d]").forEach((b) => b.onclick = () => { diaryTab = b.dataset.d; renderDiary(v, ctx); });
   const box = v.querySelector("#dbody");
   try {
@@ -71,7 +73,9 @@ export async function renderDiary(v, ctx) {
       ctx.bindQuestion(box);
       const entries = await ctx.api.diaryRange(today, today);
       drawPage(box.querySelector("#todayPage"), today, entries, ctx, () => renderDiary(v, ctx));
-    } else await drawBook(box, ctx, () => renderDiary(v, ctx));
+    } else if (diaryTab === "mem") { box.className = "muted pad"; box.textContent = "翻找郵筒中…"; await ctx.drawTimeline(box); }
+    else if (diaryTab === "wish") await ctx.drawWishes(box);
+    else await drawBook(box, ctx, () => renderDiary(v, ctx));
   } catch (e) { box.innerHTML = `<div class="card muted">讀取失敗：${esc(e.message)}</div>`; }
 }
 
@@ -203,6 +207,7 @@ export async function renderLife(v, ctx) {
   const { esc } = ctx;
   v.innerHTML = `<header class="topbar"><div class="seg mseg">
       <button data-l="lists" class="${lifeTab === "lists" ? "on" : ""}">清單</button>
+      <button data-l="cal" class="${lifeTab === "cal" ? "on" : ""}">行事曆</button>
       <button data-l="ledger" class="${lifeTab === "ledger" ? "on" : ""}">記帳</button>
       <button data-l="save" class="${lifeTab === "save" ? "on" : ""}">存錢</button>
       <button data-l="food" class="${lifeTab === "food" ? "on" : ""}">吃什麼</button></div></header><div id="lbody" class="muted pad">整理中…</div>`;
@@ -211,6 +216,7 @@ export async function renderLife(v, ctx) {
   try {
     box.className = "";
     if (lifeTab === "lists") await drawLists(box, ctx, again);
+    else if (lifeTab === "cal") await drawCalendar(box, ctx, again);
     else if (lifeTab === "save") await drawSavings(box, ctx, again);
     else if (lifeTab === "ledger") await drawLedger(box, ctx, again);
     else await drawFood(box, ctx, again);
@@ -260,40 +266,64 @@ async function drawLists(box, ctx, again) {
   });
 }
 
-// ---------- 行事曆（放在「回憶」分頁）----------
+// ---------- 行事曆（放在「生活」分頁）----------
+// 快速設定：一鍵帶入常用行程；值班是早上 8 點到隔天早上 8 點
+const QUICK = [
+  { k: "duty", icon: "🏥", title: "值班", at: "08:00", next: true, endAt: "08:00", owner: "me" },
+  { k: "off", icon: "🛌", title: "休假", at: "", owner: "me" },
+  { k: "date", icon: "💕", title: "約會", at: "18:00", owner: "both" },
+  { k: "trip", icon: "🧳", title: "出遊", at: "", owner: "both" },
+];
+let dutyMode = false;
+const spans = (e, d) => e.day <= d && d <= (e.end_day || e.day);
+const isDuty = (e) => e.title === "值班" && e.owner === "me" && e.end_day;
 export async function drawCalendar(box, ctx, again) {
-  const { esc, api, pname } = ctx;
+  const { esc, api, pname, toast } = ctx;
   calYm ??= ymOf(taipeiDateStr());
   const ym = calYm, today = taipeiDateStr();
   const end = `${ym}-${pad(monthDays(ym))}`, upTo = addDays(today, 45);
   const evs = (await api.events(`${ym}-01` < today ? `${ym}-01` : today, end > upTo ? end : upTo)).filter((e) => e.kind === "event");
-  const on = (d) => evs.filter((e) => e.day === d);
+  const on = (d) => evs.filter((e) => spans(e, d));
   const ownerCls = { me: "o-me", them: "o-them", both: "o-both" };
   const who = (o) => (o === "me" ? "你" : o === "them" ? esc(pname()) : "一起");
+  const when = (e) => e.end_day === e.day ? `${prettyDay(e.day)} ${e.at_time || ""}–${e.end_time || ""}` : e.end_day ? `${prettyDay(e.day)} ${e.at_time || ""} → ${e.end_day === addDays(e.day, 1) ? "隔天" : prettyDay(e.end_day)} ${e.end_time || ""}` : `${prettyDay(e.day)}${e.at_time ? ` ${e.at_time}` : ""}`;
   const upcoming = [
-    ...evs.filter((e) => e.day >= today && e.day <= upTo),
+    ...evs.filter((e) => (e.end_day || e.day) >= today && e.day <= upTo),
     ...Object.entries(HOLIDAYS).filter(([d]) => d >= today && d <= upTo).map(([day, title]) => ({ day, title, holiday: true })),
   ].sort((a, b) => ((a.day + (a.at_time || "")) > (b.day + (b.at_time || "")) ? 1 : -1)).slice(0, 10);
+  const dutyN = evs.filter((e) => isDuty(e) && e.day.startsWith(ym)).length;
   box.innerHTML = `
-    <div class="card cal-card">
+    <div class="card cal-card ${dutyMode ? "duty-mode" : ""}">
       <div class="cal-head"><button class="pg" data-k="-1" aria-label="上個月">‹</button><b>${monthLabel(ym)}</b><button class="pg" data-k="1" aria-label="下個月">›</button></div>
-      <div class="legend-row"><span class="legend"><i class="o-me"></i>你　<i class="o-them"></i>${esc(pname())}　<i class="o-both"></i>一起</span><span class="legend"><i class="hol"></i>國定假日</span></div>
+      ${dutyMode ? `<div class="duty-bar"><span>🏥 排值班中：點日期加上／取消值班<br><small>每班 08:00 到隔天 08:00・這個月 ${dutyN} 班</small></span><button class="btn sm primary" id="dutyDone">完成</button></div>`
+        : `<div class="legend-row"><span class="legend"><i class="o-me"></i>你　<i class="o-them"></i>${esc(pname())}　<i class="o-both"></i>一起</span><span class="legend"><i class="hol"></i>國定假日</span></div>`}
       ${monthGrid(ym, (d, i) => {
         const ev = on(d);
         return `<button class="cal-cell ${dayCls(d)} ${d === today ? "today" : ""}" data-day="${d}"><span class="num">${i}</span>
           ${HOLIDAYS[d] ? `<span class="hname">${esc(HOLIDAYS[d].replace("補假", "補").slice(0, 4))}</span>` : ""}
-          ${ev.slice(0, 2).map((e) => `<span class="evtag ${ownerCls[e.owner]}">${esc(e.title.slice(0, 4))}</span>`).join("")}${ev.length > 2 ? `<span class="evmore">+${ev.length - 2}</span>` : ""}</button>`;
+          ${ev.slice(0, 2).map((e) => `<span class="evtag ${ownerCls[e.owner]} ${e.day !== d ? "cont" : ""}">${e.day !== d ? "↳" : ""}${esc(e.title.slice(0, e.day !== d ? 3 : 4))}</span>`).join("")}${ev.length > 2 ? `<span class="evmore">+${ev.length - 2}</span>` : ""}</button>`;
       })}
-      <p class="muted small center">點日期可以加行程</p>
+      ${dutyMode ? "" : `<div class="cal-foot"><span class="muted small">點日期可以加行程</span><button class="btn sm ghost" id="dutyBtn">🏥 排值班</button></div>`}
     </div>
     <div class="card"><b>接下來</b>
       ${upcoming.length ? `<ul class="uplist">${upcoming.map((e) => e.holiday
         ? `<li class="holi"><span class="when">${prettyDay(e.day)}</span><span class="pill hol">放假</span>${esc(e.title)}</li>`
-        : `<li><span class="when">${prettyDay(e.day)}${e.at_time ? ` ${e.at_time}` : ""}</span><span class="${ownerCls[e.owner]} pill">${who(e.owner)}</span>${esc(e.title)}</li>`).join("")}</ul>`
+        : `<li><span class="when">${when(e)}</span><span class="${ownerCls[e.owner]} pill">${who(e.owner)}</span>${esc(e.title)}</li>`).join("")}</ul>`
         : `<p class="muted small">接下來還沒有行程，點日期就能加。</p>`}
     </div>`;
   box.querySelectorAll(".cal-head .pg").forEach((b) => b.onclick = () => { calYm = shiftYm(calYm, Number(b.dataset.k)); again(); });
-  box.querySelectorAll("[data-day]").forEach((b) => b.onclick = () => openCalDay(b.dataset.day, on(b.dataset.day), ctx, again));
+  box.querySelector("#dutyBtn")?.addEventListener("click", () => { dutyMode = true; again(); });
+  box.querySelector("#dutyDone")?.addEventListener("click", () => { dutyMode = false; again(); });
+  box.querySelectorAll("[data-day]").forEach((b) => b.onclick = async () => {
+    const d = b.dataset.day;
+    if (!dutyMode) return openCalDay(d, on(d), ctx, again);
+    try {
+      const had = evs.find((e) => isDuty(e) && e.day === d);
+      if (had) await api.deleteEvent(had.id);
+      else await api.addEvent({ day: d, title: "值班", at_time: "08:00", end_day: addDays(d, 1), end_time: "08:00", owner: "me" });
+      again();
+    } catch (err) { toast("出了點問題：" + err.message); }
+  });
 }
 
 function openCalDay(day, evs, ctx, again) {
@@ -301,18 +331,32 @@ function openCalDay(day, evs, ctx, again) {
   evs = [...evs].sort((a, b) => ((a.at_time || "") > (b.at_time || "") ? 1 : -1));
   const who = (o) => (o === "me" ? "你" : o === "them" ? esc(pname()) : "一起");
   const tag = HOLIDAYS[day] ? `<span class="pill hol">${esc(HOLIDAYS[day])}</span>` : isWeekend(day) ? `<span class="pill wk">週末</span>` : "";
+  const time = (e) => !e.end_day ? e.at_time || "整天" : e.end_day === e.day ? `${e.at_time || ""}–${e.end_time || ""}` : e.day === day ? `${e.at_time || ""}→` : e.end_day === day ? `→${e.end_time || ""}` : "整天";
   sheet(`<h3>${prettyDay(day)} ${tag}</h3>
-    <ul class="uplist">${evs.map((e) => `<li><span class="when">${e.at_time || "整天"}</span><span class="pill o-${e.owner}">${who(e.owner)}</span>${esc(e.title)}<button class="del sm" data-de="${e.id}" aria-label="刪除">×</button></li>`).join("") || `<li class="muted small">這天還沒有行程</li>`}</ul>
+    <ul class="uplist">${evs.map((e) => `<li><span class="when">${time(e)}</span><span class="pill o-${e.owner}">${who(e.owner)}</span>${esc(e.title)}${e.end_day && e.day !== day ? (e.title === "值班" ? `<span class="off-tag">off</span>` : `<small class="muted">（${prettyDay(e.day)} 開始）</small>`) : ""}<button class="del sm" data-de="${e.id}" aria-label="刪除">×</button></li>`).join("") || `<li class="muted small">這天還沒有行程</li>`}</ul>
     <form class="form evform"><b>加一個行程</b>
+      <div class="quick">${QUICK.map((q) => `<button type="button" class="chip-q" data-q="${q.k}">${q.icon} ${q.title}</button>`).join("")}</div>
       <input class="input" name="title" maxlength="40" placeholder="例如：一起看電影、回診、朋友婚禮" required>
       <div class="row" style="margin:0"><input class="input" type="time" name="t"><select class="input" name="owner"><option value="both">一起</option><option value="me">我的</option><option value="them">${esc(pname())} 的</option></select></div>
+      <div class="span-row muted small">結束（可不填；結束時間比開始早，會自動算到隔天）</div>
+      <div class="row span-end" style="margin:0"><input class="input" type="date" name="ed" value="${day}" min="${day}"><input class="input" type="time" name="et"></div>
       <div class="row"><button type="button" class="btn ghost" data-x>關閉</button><button class="btn primary">加入</button></div></form>`, (s, close) => {
     s.querySelector("[data-x]").onclick = close;
     s.querySelectorAll("[data-de]").forEach((b) => b.onclick = async () => { try { await api.deleteEvent(b.dataset.de); close(); again(); } catch (e) { toast("出了點問題：" + e.message); } });
     const f = s.querySelector(".evform");
+    s.querySelectorAll("[data-q]").forEach((b) => b.onclick = () => {
+      const q = QUICK.find((x) => x.k === b.dataset.q);
+      s.querySelectorAll("[data-q]").forEach((x) => x.classList.toggle("on", x === b));
+      f.title.value = q.title; f.t.value = q.at; f.owner.value = q.owner;
+      f.ed.value = q.next ? addDays(day, 1) : day; f.et.value = q.next ? q.endAt : "";
+    });
     f.onsubmit = async (e) => {
       e.preventDefault();
-      try { await api.addEvent({ day, title: f.title.value.trim(), at_time: f.t.value || null, owner: f.owner.value }); close(); toast("加進行事曆了"); again(); }
+      // 有填結束就自己延長：結束日期比今天晚就跨日；同一天但結束時間比開始早（例如 22:00→06:00）就算到隔天
+      let ed = f.ed.value && f.ed.value > day ? f.ed.value : day; const et = f.et.value || null;
+      if (ed === day && et && f.t.value && et <= f.t.value) ed = addDays(day, 1);
+      const hasEnd = ed > day || !!et;
+      try { await api.addEvent({ day, title: f.title.value.trim(), at_time: f.t.value || null, owner: f.owner.value, end_day: hasEnd ? ed : null, end_time: hasEnd ? et : null }); close(); toast(ed > day ? `加進行事曆了（到 ${prettyDay(ed)}）` : "加進行事曆了"); again(); }
       catch (err) { toast("出了點問題：" + err.message); }
     };
   });

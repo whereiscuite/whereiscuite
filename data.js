@@ -1,4 +1,5 @@
 // 資料層：同一組介面，兩種實作。
+const addDaysIso = (d, k) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10); };
 // - 示範模式：資料存在這台手機的 localStorage，可切換兩人身分試玩。
 // - 正式模式：config.js 填了 Supabase 設定後自動啟用，兩支手機即時同步。
 import { QUESTIONS, taipeiDateStr, questionIndexFor, questionTextFor } from "./questions.js";
@@ -358,10 +359,10 @@ function demoApi() {
     async clearDone(listId) { db.items = db.items.filter((i) => !(i.list === listId && i.done_at)); save(); },
     // ---- 行事曆 ----
     async events(from, to) {
-      return db.events.filter((e) => e.day >= from && e.day <= to).map((e) => ({ ...e, owner: e.owner == null ? "both" : e.owner === me() ? "me" : "them" }));
+      return db.events.filter((e) => (e.end_day || e.day) >= from && e.day <= to).map((e) => ({ ...e, owner: e.owner == null ? "both" : e.owner === me() ? "me" : "them" }));
     },
-    async addEvent({ day, title, at_time, owner, note }) {
-      db.events.push({ id: uid(), day, kind: "event", title, at_time: at_time || null, note: note || "", owner: owner === "both" ? null : owner === "me" ? me() : other() }); save();
+    async addEvent({ day, title, at_time, owner, note, end_day, end_time }) {
+      db.events.push({ id: uid(), day, kind: "event", title, at_time: at_time || null, end_day: end_day || null, end_time: end_time || null, note: note || "", owner: owner === "both" ? null : owner === "me" ? me() : other() }); save();
     },
     async deleteEvent(id) { db.events = db.events.filter((e) => e.id !== id); save(); },
     subscribe(cb) { demoSubs.push(cb); addEventListener("storage", (e) => { if (e.key === KEY) { db = JSON.parse(e.newValue); cb(); } }); },
@@ -674,12 +675,13 @@ async function supabaseApi() {
     async clearDone(listId) { must(await sb.from("list_items").delete().eq("list_id", listId).not("done_at", "is", null)); },
     // ---- 行事曆 ----
     async events(from, to) {
-      const rows = must(await sb.from("events").select("*").eq("couple_id", cid).gte("day", from).lte("day", to).order("day"));
-      return rows.map((e) => ({ id: e.id, day: e.day, kind: e.kind, title: e.title, at_time: e.at_time ? e.at_time.slice(0, 5) : null, note: e.note,
+      const rows = must(await sb.from("events").select("*").eq("couple_id", cid).gte("day", addDaysIso(from, -3)).lte("day", to).order("day"));
+      return rows.filter((e) => (e.end_day || e.day) >= from).map((e) => ({ id: e.id, day: e.day, kind: e.kind, title: e.title, at_time: e.at_time ? e.at_time.slice(0, 5) : null, note: e.note,
+        end_day: e.end_day || null, end_time: e.end_time ? e.end_time.slice(0, 5) : null,
         owner: e.owner_id == null ? "both" : e.owner_id === myId ? "me" : "them" }));
     },
-    async addEvent({ day, title, at_time, owner, note }) {
-      must(await sb.from("events").insert({ couple_id: cid, day, kind: "event", title, at_time: at_time || null, note: note || "", created_by: myId,
+    async addEvent({ day, title, at_time, owner, note, end_day, end_time }) {
+      must(await sb.from("events").insert({ couple_id: cid, day, kind: "event", title, at_time: at_time || null, end_day: end_day || null, end_time: end_time || null, note: note || "", created_by: myId,
         owner_id: owner === "both" ? null : owner === "me" ? myId : partnerId }));
     },
     async deleteEvent(id) { must(await sb.from("events").delete().eq("id", id)); },

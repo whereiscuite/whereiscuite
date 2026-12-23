@@ -8,7 +8,7 @@ import { rideSVG } from "./ride.js";
 import { houseSVG, ITEMS as HITEMS, SLOTS as HSLOTS, WALLS as HWALLS, FLOORS as HFLOORS, DEFAULT_LAYOUT, isGot } from "./house.js";
 import { FACES } from "./dressup.js";
 import { taipeiDateStr } from "./questions.js";
-import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar, DIARY_MOODS } from "./pages2.js";
+import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar, DIARY_MOODS, setDiaryTab } from "./pages2.js";
 import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip, isXmasSeason } from "./travel.js";
 import { BAG, BAG_ITEM, COMPANIONS, COMPANION, companionArt, meetCompanion } from "./companions.js";
 import { CITIES, WX, getWeather, cachedWeather, phaseOf, wxIcon } from "./weather.js";
@@ -126,7 +126,7 @@ function shell() {
   app.innerHTML = `
     <main id="view"></main>
     <nav class="tabs">
-      ${[["island", "🏝️", "小島"], ["diary", "📖", "日記"], ["life", "🧺", "生活"], ["memories", "📮", "回憶"], ["us", "🫶", "我們"]]
+      ${[["island", "🏝️", "小島"], ["diary", "📖", "日記"], ["life", "🧺", "生活"], ["us", "🫶", "我們"]]
         .map(([k, i, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}"><span>${i}</span>${l}</button>`).join("")}
     </nav>
     ${api.mode === "demo" ? `<button class="demo-chip" id="demoSwitch">示範模式・現在是「${esc(state.me.name)}」⇄</button>` : ""}`;
@@ -188,7 +188,7 @@ function renderIsland(v) {
   $("#pokeBtn").onclick = doPoke;
   $("#myI")?.addEventListener("click", () => { flashFace("me", "happy", 1400); setTimeout(() => openWardrobe("self"), 450); });
   $("#partnerI")?.addEventListener("click", () => { flashFace("partner", "happy", 1400); setTimeout(() => openWardrobe("partner"), 450); });
-  v.querySelector(".mailbox")?.addEventListener("click", () => { tab = "memories"; render(); });
+  v.querySelector(".mailbox")?.addEventListener("click", () => { tab = "diary"; setDiaryTab("mem"); render(); });
   $("#snap").onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
     const { preview: blob, original } = await preparePhoto(file);
@@ -1010,25 +1010,33 @@ function bindQuestion(root) {
 const ctx = {
   get api() { return api; }, get state() { return state; },
   esc, sheet, toast, act, compress, pname, questionCard, bindQuestion, preparePhoto, queueOriginal,
+  drawTimeline: (box) => drawTimeline(box), drawWishes: (box) => drawWishes(box),
 };
 
 // ---------- 回憶 + 願望清單 ----------
 async function renderMemories(v) {
-  v.innerHTML = `<header class="topbar"><div class="seg mseg"><button data-m="timeline" class="${memTab === "timeline" ? "on" : ""}">回憶</button><button data-m="cal" class="${memTab === "cal" ? "on" : ""}">行事曆</button><button data-m="wishes" class="${memTab === "wishes" ? "on" : ""}">願望清單</button></div></header><div id="mbody" class="muted pad">翻找郵筒中…</div>`;
+  v.innerHTML = `<header class="topbar"><div class="seg mseg"><button data-m="timeline" class="${memTab === "timeline" ? "on" : ""}">回憶</button><button data-m="wishes" class="${memTab === "wishes" ? "on" : ""}">願望清單</button></div></header><div id="mbody" class="muted pad">翻找郵筒中…</div>`;
   v.querySelectorAll(".mseg button").forEach((b) => b.onclick = () => { memTab = b.dataset.m; render(); });
   const box = $("#mbody");
-  try { memTab === "timeline" ? await drawTimeline(box) : memTab === "cal" ? (box.className = "", await drawCalendar(box, ctx, () => renderMemories(v))) : await drawWishes(box); }
+  if (memTab === "cal") memTab = "timeline";
+  try { memTab === "timeline" ? await drawTimeline(box) : await drawWishes(box); }
   catch (e) { box.textContent = "讀取失敗：" + e.message; }
 }
-async function drawTimeline(box) {
-  const items = await api.memories(), pn = esc(pname());
+// 回憶分類：全部／隨拍／每日一問／交換日記／明信片
+const MEM_KINDS = [["all", "全部"], ["snap", "📷 隨拍"], ["qa", "💬 每日一問"], ["diary", "📖 日記"], ["postcard", "📮 明信片"]];
+let memKind = "all";
+async function drawTimeline(box, cached) {
+  const all = cached || await api.memories(), pn = esc(pname());
+  const items = memKind === "all" ? all : all.filter((it) => it.type === memKind);
+  const kname = MEM_KINDS.find(([k]) => k === memKind)?.[1] || "";
   box.className = "timeline";
-  box.innerHTML = items.length ? items.map((it) => it.type === "diary" ? diaryMemoryHTML(it, ctx) : it.type === "postcard" ? `<article class="card mem"><time>${esc(tpDate(it.at))}・📮 旅行明信片</time>${postcardHTML(it.dest, pcWho(it), tpDate(it.at), esc, it.companion, it.id)}${it.souvenir && ITEM[it.souvenir] ? `<p class="muted small">帶回來的紀念品：${esc(ITEM[it.souvenir].name)}</p>` : ""}${it.bonus ? `<p class="muted small">旅途默契回饋 +${it.bonus} 🍃</p>` : ""}${pcSaveBtn}</article>` : it.type === "qa" ? `
+  box.innerHTML = `<div class="mem-kinds">${MEM_KINDS.map(([k, l]) => `<button data-kind="${k}" class="${memKind === k ? "on" : ""}">${l}</button>`).join("")}</div>` + (items.length ? items.map((it) => it.type === "diary" ? diaryMemoryHTML(it, ctx) : it.type === "postcard" ? `<article class="card mem"><time>${esc(tpDate(it.at))}・📮 旅行明信片</time>${postcardHTML(it.dest, pcWho(it), tpDate(it.at), esc, it.companion, it.id)}${it.souvenir && ITEM[it.souvenir] ? `<p class="muted small">帶回來的紀念品：${esc(ITEM[it.souvenir].name)}</p>` : ""}${it.bonus ? `<p class="muted small">旅途默契回饋 +${it.bonus} 🍃</p>` : ""}${pcSaveBtn}</article>` : it.type === "qa" ? `
     <article class="card mem"><time>${esc(String(it.at).slice(0, 10))}</time><div class="qtext small-q">${esc(it.question)}</div>
       <p><b>你：</b>${esc(it.mine)}</p>${it.theirs ? `<p><b>${pn}：</b>${esc(it.theirs)}</p>` : `<p class="muted">等待揭曉中…</p>`}</article>` : `
     <article class="card mem snap"><time>${esc(tpDate(it.at))}・${it.mine ? "你拍的" : pn + " 拍的"}</time>
       <img class="ph" loading="lazy" src="${esc(it.url)}" data-orig="${esc(it.original || "")}" alt="">${it.caption ? `<p>${esc(it.caption)}</p>` : ""}</article>`).join("")
-    : `<div class="card muted">還沒有回憶，從今日一問、交換日記或一張隨拍開始吧。</div>`;
+    : `<div class="card muted">${memKind === "all" ? "還沒有回憶，從今日一問、交換日記或一張隨拍開始吧。" : `還沒有${esc(kname.replace(/^\S+\s/, ""))}的回憶。`}</div>`);
+  box.querySelectorAll("[data-kind]").forEach((b) => b.onclick = () => { memKind = b.dataset.kind; drawTimeline(box, all); box.scrollIntoView({ block: "start" }); });
   box.querySelectorAll("[data-pcsave]").forEach((b) => b.onclick = () => savePostcard(b.closest(".mem")));
 }
 async function drawWishes(box) {
@@ -1195,7 +1203,7 @@ function render() {
   if (!state.couple) return renderOnboard();
   shell();
   const v = $("#view");
-  ({ island: renderIsland, diary: (x) => renderDiary(x, ctx), life: (x) => renderLife(x, ctx), memories: renderMemories, us: renderUs })[tab](v);
+  ({ island: renderIsland, diary: (x) => renderDiary(x, ctx), life: (x) => renderLife(x, ctx), memories: (x) => { tab = "diary"; setDiaryTab("mem"); renderDiary(x, ctx); }, us: renderUs })[tab](v);
   reattachHug();
 }
 // 舊版的配件 id / 心情代號自動轉成新版
