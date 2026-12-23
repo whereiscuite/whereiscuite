@@ -8,6 +8,11 @@ const pine = (x, y, s, c = "#7E9A72") => `<path d="M${x} ${y - 30 * s} L${x - 12
 const blob = (x, y, r, c) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
 const dock = `<rect x="52" y="152" width="196" height="12" rx="2" fill="#C9A06A" stroke="#7A6656" stroke-width="1.6"/>${[70, 120, 180, 230].map((x) => `<rect x="${x}" y="164" width="6" height="16" fill="#A97E52"/>`).join("")}<path d="M60 158 H240" stroke="#A97E52" stroke-width="1"/>`;
 const stars = (pts) => pts.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r || 1.4}" fill="#F6E9C8"/>`).join("");
+const burst = (x, y, r, c) => Array.from({ length: 12 }, (_, i) => { const a = (i / 12) * Math.PI * 2; return `<path d="M${(x + Math.cos(a) * r * 0.35).toFixed(1)} ${(y + Math.sin(a) * r * 0.35).toFixed(1)} L${(x + Math.cos(a) * r).toFixed(1)} ${(y + Math.sin(a) * r).toFixed(1)}" stroke="${c}" stroke-width="2" stroke-linecap="round"/><circle cx="${(x + Math.cos(a) * r * 1.12).toFixed(1)}" cy="${(y + Math.sin(a) * r * 1.12).toFixed(1)}" r="1.4" fill="${c}"/>`; }).join("");
+const balloon = (x, y, s, c1, c2) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 -22 C-16 -22 -18 -4 -8 6 L-4 12 H4 L8 6 C18 -4 16 -22 0 -22 Z" fill="${c1}" ${L}/><path d="M0 -22 C-6 -18 -6 0 -2 10 M0 -22 C6 -18 6 0 2 10" stroke="${c2}" stroke-width="3" fill="none"/><path d="M-4 12 L-3 18 M4 12 L3 18" stroke="#7A6656" stroke-width="1"/><rect x="-4" y="18" width="8" height="6" rx="1" fill="#B88A5E" ${L}/></g>`;
+const pumpkin = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cx="0" cy="0" rx="14" ry="10" fill="#E8955A" ${L}/><path d="M-5 -9 Q-8 0 -5 9 M5 -9 Q8 0 5 9" stroke="#C9733F" stroke-width="1.4" fill="none"/><path d="M0 -10 q1 -5 4 -6" stroke="#6E8A5A" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>`;
+const lanternR = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 -14 V-10" stroke="#7A6656" stroke-width="1.2"/><ellipse cx="0" cy="0" rx="9" ry="10" fill="#D9584C" ${L}/><rect x="-5" y="-12" width="10" height="3" fill="#E8B84E"/><rect x="-5" y="9" width="10" height="3" fill="#E8B84E"/><path d="M0 12 v6" stroke="#E8B84E" stroke-width="1.6"/></g>`;
+
 
 export const DESTS = [
   { key: "sea", name: "海邊小鎮", sky: ["#CFE3EC", "#F6EFE3"],
@@ -65,6 +70,40 @@ export const DESTS = [
       <ellipse cx="72" cy="128" rx="34" ry="7" fill="#9DC0CF" ${L}/><path d="M60 126 L58 92" stroke="#A67654" stroke-width="3"/><path d="M58 92 q-14 -2 -18 6 M58 92 q12 -8 20 0 M58 92 q-4 -12 4 -16" stroke="#7E9A72" stroke-width="4" fill="none" stroke-linecap="round"/>
       <path d="M252 132 v-22 a6 6 0 0 1 12 0 v22 M246 118 h-6 v-8 M270 114 h6 v-8" stroke="#7E9A72" stroke-width="5" fill="none" stroke-linecap="round"/>`,
     msg: (a, b) => `${a}和${b}騎著駱駝找到一片小綠洲，喝到旅途中最甜的一口水。` },
+  // 2.20 新增一般目的地
+  { key: "fair", name: "星光遊樂園", sky: ["#F6DCE3", "#F7F0E6"],
+    art: () => `<path d="M0 128 Q150 118 300 130 V180 H0 Z" fill="#C9D9B5"/>
+      <g><circle cx="44" cy="62" r="38" fill="none" stroke="#B9A7C9" stroke-width="3"/>${Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return `<path d="M44 62 L${(44 + Math.cos(a) * 38).toFixed(1)} ${(62 + Math.sin(a) * 38).toFixed(1)}" stroke="#B9A7C9" stroke-width="1.6"/><rect x="${(44 + Math.cos(a) * 38 - 6).toFixed(1)}" y="${(62 + Math.sin(a) * 38 - 4).toFixed(1)}" width="12" height="10" rx="3" fill="${["#E9B8B2", "#F6E2A4", "#9CC8E8", "#B5CC9F"][i % 4]}" ${L}/>`; }).join("")}<circle cx="44" cy="62" r="5" fill="#F6E2A4" ${L}/><path d="M30 128 L44 62 L58 128" stroke="#8E7CA6" stroke-width="3" fill="none"/></g>
+      <path d="M232 92 L262 70 L292 92 Z" fill="#E98478" ${L}/><path d="M247 81 L262 70 L277 81" fill="#FBF7F0"/><rect x="236" y="92" width="52" height="34" fill="#FBF7F0" ${L}/><path d="M248 92 v34 M262 92 v34 M276 92 v34" stroke="#D8CEC2" stroke-width="1.4"/><circle cx="262" cy="66" r="3" fill="#F3D36B"/>
+      ${[[110, 30, "#E98478"], [126, 22, "#9CC8E8"], [190, 28, "#F3D36B"]].map(([x, y, c]) => `<ellipse cx="${x}" cy="${y}" rx="7" ry="9" fill="${c}" ${L}/><path d="M${x} ${y + 9} q3 10 -2 22" stroke="#7A6656" stroke-width="1" fill="none"/>`).join("")}`,
+    msg: (a, b) => `${a}和${b}坐上摩天輪，轉到最高點的時候，整個遊樂園的燈剛好一起亮了。` },
+  { key: "aqua", name: "海底水族館", sky: ["#3F6B8A", "#7FB0C6"],
+    art: () => `<path d="M10 168 V60 Q150 -10 290 60 V168 Z" fill="#5C93B0" ${L}/><path d="M24 168 V66 Q150 8 276 66 V168" stroke="#A9D3E2" stroke-width="2" fill="none" opacity=".7"/>
+      ${[[50, 70, "#F3B26B", 1], [240, 90, "#E98478", -1], [200, 54, "#F6E2A4", 1], [80, 104, "#9CC8E8", -1]].map(([x, y, c, d]) => `<g transform="translate(${x} ${y}) scale(${d} 1)"><ellipse cx="0" cy="0" rx="11" ry="6" fill="${c}" ${L}/><path d="M10 0 L18 -6 V6 Z" fill="${c}" ${L}/><circle cx="-5" cy="-1" r="1.3" fill="#4A3D33"/></g>`).join("")}
+      <g transform="translate(150 40)"><path d="M-12 0 Q-12 -14 0 -14 Q12 -14 12 0 Z" fill="#E9C8E8" opacity=".9" ${L}/>${[-8, -3, 2, 7].map((x) => `<path d="M${x} 0 q3 8 0 16" stroke="#D7A9D6" stroke-width="1.6" fill="none"/>`).join("")}</g>
+      ${[[120, 80, 3], [128, 66, 2], [270, 120, 3], [262, 104, 2], [30, 130, 2.5]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#E4F2F6" stroke-width="1.2"/>`).join("")}
+      <path d="M0 160 Q150 150 300 160 V180 H0 Z" fill="#E7D9BE"/><path d="M36 160 q-6 -16 0 -30 q6 14 0 30 M272 160 q-8 -20 2 -36 q4 18 -2 36" fill="#7E9A72"/>`,
+    msg: (a, b) => `${a}和${b}在大水族箱前面站了好久，有一隻小魚一直跟著他們游來游去。` },
+  { key: "canyon", name: "熱氣球峽谷", sky: ["#F7DCC3", "#FBF1E4"],
+    art: () => `<path d="M0 110 L40 92 L70 104 L110 86 L150 100 L200 84 L250 98 L300 88 V180 H0 Z" fill="#D9A06E"/><path d="M0 132 L60 118 L120 130 L190 116 L250 128 L300 120 V180 H0 Z" fill="#C98657"/><path d="M0 150 Q150 140 300 152 V180 H0 Z" fill="#E7C38F"/>
+      ${balloon(40, 46, 1.1, "#E98478", "#F6E2A4")}${balloon(150, 30, 0.8, "#9CC8E8", "#FBF7F0")}${balloon(250, 52, 1, "#B5CC9F", "#F6E2A4")}${balloon(206, 22, 0.55, "#F3B26B", "#FBF7F0")}`,
+    msg: (a, b) => `${a}和${b}搭著熱氣球慢慢升高，太陽從峽谷另一邊爬上來，臉都被照得暖暖的。` },
+  { key: "train", name: "山間小火車", sky: ["#DCEBE6", "#F7F2E9"],
+    art: () => `<path d="M0 100 Q60 70 120 96 T240 88 T300 96 V180 H0 Z" fill="#B5CC9F"/><path d="M0 140 H300" stroke="#8A6E58" stroke-width="3"/><path d="M0 146 H300" stroke="#8A6E58" stroke-width="2"/>${Array.from({ length: 16 }, (_, i) => `<rect x="${i * 20 + 2}" y="138" width="4" height="10" fill="#A9845F"/>`).join("")}
+      <g transform="translate(240 120) scale(.62)"><rect x="0" y="6" width="34" height="24" rx="4" fill="#D9584C" ${L}/><rect x="34" y="0" width="22" height="30" rx="3" fill="#D9584C" ${L}/><rect x="38" y="5" width="14" height="10" rx="2" fill="#F6E2A4" ${L}/><rect x="6" y="-4" width="8" height="10" fill="#5E5250" ${L}/><rect x="60" y="12" width="30" height="18" rx="3" fill="#93ABC6" ${L}/><rect x="66" y="16" width="8" height="7" fill="#F6E2A4"/><rect x="77" y="16" width="8" height="7" fill="#F6E2A4"/>${[8, 26, 46, 68, 84].map((x) => `<circle cx="${x}" cy="32" r="5" fill="#5E5250" ${L}/>`).join("")}</g>
+      <path d="M246 112 q-6 -8 3 -13 q-2 -8 8 -10 q3 -6 11 -3" stroke="#FFFFFF" stroke-width="6" fill="none" stroke-linecap="round" opacity=".9"/>${pine(30, 110, 0.9)}${pine(58, 104, 0.7)}`,
+    msg: (a, b) => `${a}和${b}搭上山裡的小火車，每過一個山洞就一起大喊一聲。` },
+  { key: "lavender", name: "薰衣草花田", sky: ["#E5E2F2", "#F7F2E9"],
+    art: () => `<circle cx="250" cy="40" r="14" fill="#F6D98E"/><path d="M0 104 Q150 92 300 104 V180 H0 Z" fill="#B5CC9F"/>
+      ${[0, 1, 2, 3, 4].map((i) => `<path d="M${-40 + i * 40} 180 Q${60 + i * 28} 130 ${110 + i * 22} 104" stroke="${i % 2 ? "#9B86C4" : "#B29ED6"}" stroke-width="${14 - i}" fill="none" stroke-linecap="round"/>`).join("")}
+      ${[0, 1, 2, 3].map((i) => `<path d="M${200 + i * 30} 180 Q${210 + i * 14} 130 ${196 + i * 6} 104" stroke="${i % 2 ? "#9B86C4" : "#B29ED6"}" stroke-width="${12 - i * 2}" fill="none" stroke-linecap="round"/>`).join("")}
+      <g transform="translate(40 60)"><rect x="-6" y="0" width="12" height="40" fill="#FBF7F0" ${L}/><path d="M-8 0 L0 -8 L8 0 Z" fill="#C87A68" ${L}/>${[0, 90, 180, 270].map((r) => `<path d="M0 -2 L-4 -26 L4 -26 Z" fill="#EFE6D8" ${L} transform="rotate(${r + 20} 0 -2)"/>`).join("")}</g>`,
+    msg: (a, b) => `${a}和${b}在紫色的花田裡迷了路，衣服上都是薰衣草的香味。` },
+  { key: "clouds", name: "雲海山頂", sky: ["#F2D6C9", "#FBF0E3"],
+    art: () => `<circle cx="150" cy="82" r="22" fill="#F6C98A" opacity=".9"/><path d="M0 88 Q40 70 80 86 Q120 66 160 84 Q200 64 240 82 Q270 70 300 80 V120 H0 Z" fill="#FBF7F2"/><path d="M0 104 Q60 88 120 104 Q180 88 240 102 Q270 94 300 100 V130 H0 Z" fill="#F1E9E0"/>
+      <path d="M0 132 L40 112 L90 128 L150 106 L210 126 L260 110 L300 124 V180 H0 Z" fill="#8A9E7A"/><path d="M0 154 Q150 140 300 156 V180 H0 Z" fill="#7E9A63"/>
+      <path d="M262 110 V84 M262 84 l14 5 l-14 5" stroke="#7A6656" stroke-width="1.6" fill="#E98478"/>`,
+    msg: (a, b) => `${a}和${b}半夜起床爬上山頂，等到太陽從一片雲海裡冒出頭來。` },
 ];
 // 聖誕季限定（每年 12 月）：不在一般目的地名單裡，只有聖誕季出門才可能抵達
 const XMAS_DEST = { key: "xmastown", name: "聖誕小鎮", season: "xmas", sky: ["#B9C6DE", "#EEF1F7"],
@@ -81,17 +120,54 @@ const XMAS_DEST = { key: "xmastown", name: "聖誕小鎮", season: "xmas", sky: 
     ${[[20, 40], [60, 56], [100, 30], [200, 44], [230, 60], [270, 28], [120, 64], [180, 22], [290, 70], [10, 70]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="#FFFFFF" opacity=".9"/>`).join("")}`,
   msg: (a, b) => `${a}和${b}走進了下著雪的聖誕小鎮，大樹上的燈一盞一盞亮起來，空氣裡都是熱可可的味道。` };
 export const isXmasSeason = (iso) => { const md = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(iso ? new Date(iso) : new Date()).slice(5); return md >= "12-01" && md <= "12-28"; };
-export const DEST = Object.fromEntries([...DESTS, XMAS_DEST].map((d) => [d.key, d]));
+// 2.20 季節限定：只有在這段時間出門，才有機會抵達（每年都會回來）
+const tpMd = (iso) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(iso ? new Date(iso) : new Date());
+const addD = (d, k) => { const x = new Date(d + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
+// 農曆新年（初一）與中秋節的國曆日期
+const LUNAR_NY = ["2027-02-06", "2028-01-26", "2029-02-13", "2030-02-03", "2031-01-23", "2032-02-11", "2033-01-31", "2034-02-19", "2035-02-08", "2036-01-28"];
+const MID_AUTUMN = ["2027-09-15", "2028-10-03", "2029-09-22", "2030-09-12", "2031-10-01", "2032-09-19", "2033-09-08", "2034-09-27", "2035-09-16", "2036-10-04"];
+const SEASON_WINDOW = {
+  cny: (d) => LUNAR_NY.some((ny) => d >= addD(ny, -4) && d <= addD(ny, 14)),   // 除夕前 3 天到元宵
+  fireworks: (d) => d.slice(5) >= "07-01" && d.slice(5) <= "08-31",
+  midautumn: (d) => MID_AUTUMN.some((m) => d >= addD(m, -3) && d <= addD(m, 3)),
+  halloween: (d) => d.slice(5) >= "10-15" && d.slice(5) <= "10-31",
+};
+const SEASONAL_DESTS = [
+  { key: "cny", name: "新春廟會", when: "春節前後（除夕前 3 天到元宵）", sky: ["#F6D8C8", "#FBF1E4"],
+    art: () => `<path d="M0 130 H300 V180 H0 Z" fill="#E7D2B4"/><path d="M190 64 Q245 40 300 64 L292 70 H198 Z" fill="#C24A3E" ${L}/><path d="M184 66 q4 -8 12 -6 M304 66 q-4 -8 -12 -6" stroke="#E8B84E" stroke-width="3" fill="none" stroke-linecap="round"/><rect x="206" y="70" width="80" height="60" fill="#D9584C" ${L}/><rect x="232" y="94" width="28" height="36" fill="#7A3A30" ${L}/><rect x="236" y="76" width="20" height="12" fill="#E8B84E" ${L}/>
+      ${lanternR(20, 40)}${lanternR(48, 52, 0.8)}${lanternR(160, 36, 0.9)}<path d="M0 26 Q90 50 180 26" stroke="#7A6656" stroke-width="1" fill="none"/>
+      <g transform="translate(28 100)">${[0, 1, 2, 3].map((i) => `<rect x="${i % 2 ? 2 : -4}" y="${i * 7}" width="6" height="6" rx="1" fill="#D9584C" ${L}/>`).join("")}<path d="M1 0 v-8" stroke="#7A6656" stroke-width="1"/></g>`,
+    msg: (a, b) => `${a}和${b}去廟會逛了一整圈，抽到的籤說：今年也會一直在一起。` },
+  { key: "fireworks", name: "夏日煙火祭", when: "7/1–8/31", sky: ["#2E3654", "#5A4E74"], night: true,
+    art: () => `${burst(60, 44, 22, "#F3D36B")}${burst(150, 26, 16, "#E98478")}${burst(244, 48, 24, "#9CC8E8")}${burst(200, 20, 10, "#B5CC9F")}
+      <path d="M0 128 Q150 116 300 128 V180 H0 Z" fill="#3E4A5C"/><path d="M0 142 Q150 132 300 144" stroke="#6F86A8" stroke-width="2" fill="none" opacity=".6"/>
+      ${[[18, "#E98478"], [262, "#F3D36B"]].map(([x, c]) => `<path d="M${x} 112 h30 l-4 -10 h-22 z" fill="${c}" ${L}/><rect x="${x + 3}" y="112" width="24" height="18" fill="#FBF7F0" ${L}/>`).join("")}`,
+    msg: (a, b) => `${a}和${b}穿著浴衣看煙火，最大的那一發炸開的時候，兩個人同時「哇」了出來。` },
+  { key: "midautumn", name: "中秋賞月", when: "中秋節前後一週", sky: ["#2F3B5E", "#5B5F86"], night: true,
+    art: () => `<circle cx="226" cy="48" r="28" fill="#F6E7B8"/><circle cx="216" cy="40" r="4" fill="#EAD9A4"/><circle cx="234" cy="56" r="6" fill="#EAD9A4"/>${stars([[30, 24], [80, 40], [130, 18], [170, 50], [280, 90]])}
+      <path d="M0 126 Q150 114 300 128 V180 H0 Z" fill="#5E7356"/>
+      <g transform="translate(250 136)"><rect x="-18" y="-6" width="36" height="10" rx="2" fill="#5E5250" ${L}/><path d="M-14 -6 h28" stroke="#E98478" stroke-width="2"/><path d="M-12 4 l-4 12 M12 4 l4 12" stroke="#7A6656" stroke-width="2"/><path d="M-6 -12 q-3 -6 0 -10 M4 -12 q-3 -6 0 -10" stroke="#D8CEC2" stroke-width="1.6" fill="none"/></g>
+      <g transform="translate(34 146)"><circle cx="0" cy="0" r="10" fill="#C9D98A" ${L}/><path d="M0 -10 q2 -4 6 -4" stroke="#6E8A5A" stroke-width="2" fill="none"/><circle cx="16" cy="4" r="6" fill="#F3D9A8" ${L}/></g>`,
+    msg: (a, b) => `${a}和${b}一邊烤肉一邊賞月，月亮圓到好像伸手就摸得到。` },
+  { key: "halloween", name: "萬聖南瓜田", when: "10/15–10/31", sky: ["#E9B98F", "#F6E2C8"],
+    art: () => `<path d="M0 118 Q150 104 300 120 V180 H0 Z" fill="#A8946A"/><path d="M262 120 V60 M262 80 l-16 -14 M262 72 l14 -16 M262 92 l12 -8" stroke="#6B5646" stroke-width="4" fill="none" stroke-linecap="round"/>
+      ${[[50, 72], [70, 60], [220, 40]].map(([x, y]) => `<path d="M${x} ${y} q-6 -6 -12 -2 q4 2 4 6 q4 -2 8 0 q4 -2 8 0 q0 -4 4 -6 q-6 -4 -12 2 z" fill="#5E5250"/>`).join("")}
+      ${pumpkin(30, 150, 1.1)}${pumpkin(60, 162, 0.8)}${pumpkin(250, 152, 1.2)}${pumpkin(282, 164, 0.7)}${pumpkin(150, 168, 0.6)}
+      <circle cx="150" cy="40" r="16" fill="#FBF2DC" opacity=".9"/>`,
+    msg: (a, b) => `${a}和${b}在南瓜田裡挑了一顆最圓的南瓜，一起刻了一個笑臉。` },
+];
+export const seasonalDestAt = (iso) => { const d = tpMd(iso); return SEASONAL_DESTS.find((s) => SEASON_WINDOW[s.key](d)) || null; };
+export const DEST = Object.fromEntries([...DESTS, XMAS_DEST, ...SEASONAL_DESTS].map((d) => [d.key, d]));
 
 // 一張明信片：插畫＋兩位島民＋文案
 // ---------- 旅途小挑戰：兩人各自選，選擇決定目的地 ----------
 const ALL = () => DESTS.map((d) => d.key);
 export const CHALLENGES = [
-  { q: "島民走到路口，要往哪邊？", opts: [{ icon: "🌲", label: "走進森林小徑", dests: ["forest", "lake", "maple"] }, { icon: "🏜️", label: "往沙漠方向", dests: ["desert", "stars"] }] },
-  { q: "這趟想去山上還是海邊？", opts: [{ icon: "⛰️", label: "山上", dests: ["snow", "tea", "sakura"] }, { icon: "🌊", label: "海邊", dests: ["sea", "lighthouse"] }] },
-  { q: "想去熱鬧的地方，還是安靜一點？", opts: [{ icon: "🏮", label: "熱鬧的小鎮", dests: ["lantern", "sea", "lighthouse"] }, { icon: "🌻", label: "安靜的鄉間", dests: ["sunflower", "tea", "lake"] }] },
-  { q: "什麼時候出發？", opts: [{ icon: "☀️", label: "一早就出發", dests: ["sunflower", "sakura", "sea", "tea", "forest"] }, { icon: "🌙", label: "等晚上再走", dests: ["stars", "lantern"] }] },
-  { q: "想去涼一點，還是暖一點的地方？", opts: [{ icon: "❄️", label: "涼涼的", dests: ["snow", "maple", "lake"] }, { icon: "🌞", label: "暖暖的", dests: ["sunflower", "sea", "desert"] }] },
+  { q: "島民走到路口，要往哪邊？", opts: [{ icon: "🌲", label: "走進森林小徑", dests: ["forest", "lake", "maple", "train"] }, { icon: "🏜️", label: "往沙漠方向", dests: ["desert", "stars", "canyon"] }] },
+  { q: "這趟想去山上還是海邊？", opts: [{ icon: "⛰️", label: "山上", dests: ["snow", "tea", "sakura", "clouds", "train"] }, { icon: "🌊", label: "海邊", dests: ["sea", "lighthouse", "aqua"] }] },
+  { q: "想去熱鬧的地方，還是安靜一點？", opts: [{ icon: "🏮", label: "熱鬧的小鎮", dests: ["lantern", "sea", "lighthouse", "fair", "aqua"] }, { icon: "🌻", label: "安靜的鄉間", dests: ["sunflower", "tea", "lake", "lavender", "clouds"] }] },
+  { q: "什麼時候出發？", opts: [{ icon: "☀️", label: "一早就出發", dests: ["sunflower", "sakura", "sea", "tea", "forest", "clouds", "canyon", "train"] }, { icon: "🌙", label: "等晚上再走", dests: ["stars", "lantern", "fair"] }] },
+  { q: "想去涼一點，還是暖一點的地方？", opts: [{ icon: "❄️", label: "涼涼的", dests: ["snow", "maple", "lake", "clouds", "aqua"] }, { icon: "🌞", label: "暖暖的", dests: ["sunflower", "sea", "desert", "canyon", "lavender"] }] },
   { q: "路上帶什麼點心？", opts: [{ icon: "🍙", label: "飯糰" }, { icon: "🍡", label: "三色糰子" }] },
   { q: "遇到岔路了…", opts: [{ icon: "🦋", label: "跟著蝴蝶走" }, { icon: "💧", label: "跟著小溪走" }] },
   { q: "今晚住哪裡？", opts: [{ icon: "⛺", label: "星空帳篷" }, { icon: "🏠", label: "溫暖小木屋" }] },
@@ -123,6 +199,8 @@ export function resolveTrip(trip, answers) {
   let dest = pool[hash(trip.id) % pool.length];
   // 聖誕季出門：有機會抵達聖誕小鎮，帶了拐杖糖一定會到
   if (isXmasSeason(trip.started_at) && ((trip.bag || []).includes("candycane") || hash(trip.id + "xmas") % 100 < 35)) dest = "xmastown";
+  // 其他季節限定：在期間內出門，35% 機率抵達
+  else { const s = seasonalDestAt(trip.started_at); if (s && hash(trip.id + s.key) % 100 < 35) dest = s.key; }
   const bonus = Math.min(5, same * 2 + (ids.length && same === ids.length ? 1 : 0));
   return { dest, bonus, recap, same, total: ids.length };
 }
