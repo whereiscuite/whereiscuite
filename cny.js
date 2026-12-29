@@ -377,7 +377,7 @@ const truck = `<div style="position:absolute;left:38%;top:47%;width:24%"><svg vi
 function vBags(ctx, I) {
   const d = D(), n = BAGS.filter((_, i) => d["bag:" + i]).length;
   return `<div class="stage" id="stg">${ctx.sceneSVG({ phase: "day", mailbox: false })}${truck}${ctx.themI() ? `<div class="isl a">${av(ctx, "them")}</div>` : ""}<div class="isl b">${av(ctx, "me")}</div>
-    ${BAGS.map(([x, y], i) => d["bag:" + i] ? "" : `<div class="bag" data-bag="${i}" style="left:${x}%;top:${y}%">${bagSVG}</div>`).join("")}</div>
+    ${BAGS.map(([x, y], i) => d["bag:" + i] ? "" : `<div class="cny-bag" data-bag="${i}" style="left:${x}%;top:${y}%">${bagSVG}</div>`).join("")}</div>
     <div class="card" style="margin-top:12px"><h3>🗑️ 送窮・倒過年垃圾 ${n}/${BAGS.length}</h3><p class="small" style="line-height:1.7">${n === BAGS.length ? "垃圾都送上垃圾車了，窮神也一起送走！兩人各得 🧧+3。" : "過年垃圾堆在小島上，點一下就丟上垃圾車，兩個人一起丟比較快。"}</p></div>`;
 }
 function vCheer(ctx, I) {
