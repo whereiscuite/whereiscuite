@@ -258,6 +258,12 @@ function demoApi() {
       if (winner) cur.wins[winner] = (cur.wins[winner] || 0) + 1;
       cur.g = g || null; cur.last = last || null; save();
     },
+    async cardsCoopGet() { return structuredClone(db.cardsCoop || { g: null, results: [] }); },
+    async cardsCoopPut({ g, results, base }) {
+      const cur = (db.cardsCoop ??= { g: null, results: [] });
+      if (base >= 0 && (!cur.g || cur.g.n !== base)) throw new Error("牌局已經更新");
+      cur.g = g || null; cur.results = results || []; save();
+    },
     // ---- 2.21 小島新春 ----
     async cnyGet(y) {
       const s = ((db.cny ??= {})[y] ??= { data: {}, packets: [] });
@@ -604,6 +610,11 @@ async function supabaseApi() {
       const r = must(await sb.from("cards_duo").select("g, wins, last").eq("couple_id", cid).maybeSingle());
       return r ? { g: r.g, wins: r.wins || {}, last: r.last } : { g: null, wins: {}, last: null };
     },
+    async cardsCoopGet() {
+      const r = must(await sb.from("cards_coop").select("g, results").eq("couple_id", cid).maybeSingle());
+      return r ? { g: r.g, results: r.results || [] } : { g: null, results: [] };
+    },
+    async cardsCoopPut({ g, results, base }) { must(await sb.rpc("cards_coop_put", { p_g: g ?? null, p_results: results ?? [], p_base: base })); },
     async cardsDuoPut({ g, last, winner, base }) { must(await sb.rpc("cards_duo_put", { p_g: g ?? null, p_last: last ?? null, p_winner: winner ?? null, p_base: base })); },
     // ---- 2.21 小島新春 ----
     async cnyGet(y) {
@@ -747,7 +758,7 @@ async function supabaseApi() {
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "cny_state", "cny_packets", "cards_duo", "ledger_entries", "ledger_budgets", "ny_wishes", "houses"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "cny_state", "cny_packets", "cards_duo", "cards_coop", "ledger_entries", "ledger_budgets", "ny_wishes", "houses"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
       ch.subscribe();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });
