@@ -3,7 +3,12 @@ import { BASE_CHARACTERS, charOf } from "./characters.js";
 import { ACCESSORIES, ITEM, SLOT_TABS, THEME_TABS, WISH_CATEGORIES, MOOD_PRESETS, EXTRA_STATUSES,
   isUnlocked, pendingUnlocks, wishUnlocks, applyMood, resonance, normalizeOutfit, normalizeUnlocks, normalizeMood,
   PRESET_OUTFITS, PRESET, presetUnlocked, CHARACTERS } from "./assetsPack.js";
-import { avatarSVG, itemThumb, sceneSVG } from "./art.js";
+import { avatarSVG, avatarInner, itemThumb, sceneSVG } from "./art.js";
+import { cnyInfo } from "./cny-date.js";
+// 春節程式只在活動期間才載入
+let CNYM = null;
+const ensureCny = async () => { if (!CNYM && cnyInfo().on) CNYM = await import("./cny.js"); return CNYM; };
+const cnyM = (fn, ...args) => (CNYM && CNYM[fn] ? CNYM[fn](...args) : "");
 import { rideSVG } from "./ride.js";
 import { houseSVG, ITEMS as HITEMS, SLOTS as HSLOTS, WALLS as HWALLS, FLOORS as HFLOORS, DEFAULT_LAYOUT, isGot } from "./house.js";
 import { FACES } from "./dressup.js";
@@ -130,11 +135,12 @@ function shell() {
         .map(([k, i, l]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}"><span>${i}</span>${l}</button>`).join("")}
     </nav>
     ${api.mode === "demo" ? `<button class="demo-chip" id="demoSwitch">示範模式・現在是「${esc(state.me.name)}」⇄</button>` : ""}`;
-  app.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => { tab = b.dataset.tab; render(); });
+  app.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => { tab = b.dataset.tab; cnyMode = false; render(); });
   $("#demoSwitch")?.addEventListener("click", () => { api.switchUser(); refresh(); toast("已切換身分"); });
 }
 
 function renderIsland(v) {
+  if (cnyMode && CNYM) return CNYM.renderCnyPage(v, cnyCtx(), cnyWant), (cnyWant = null);
   if (houseMode) return renderHouse(v);
   const mineI = islanderOf(state.me.id), theirI = state.partner && islanderOf(state.partner.id);
   const myS = state.statuses[state.me.id], theirS = state.partner && state.statuses[state.partner.id];
@@ -148,7 +154,7 @@ function renderIsland(v) {
   v.innerHTML = `
   <header class="topbar">
     <div class="days">${days ? `在一起第 <b>${days}</b> 天` : `<span class="muted">到「我們」設定紀念日</span>`}</div>
-    <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="houseBtn" aria-label="小屋">🏡</button><button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button><button class="nourish snd-btn ${soundOn() ? "on" : ""}" id="soundBtn" aria-label="背景聲音">${soundOn() ? "🎵" : "🔇"}</button></div>
+    <div class="pills"><button class="nourish" id="energyBtn" aria-label="旅行能量">🍃 ${state.energy ?? 0}</button><button class="nourish" id="houseBtn" aria-label="小屋">🏡</button>${cnyInfo().on ? `<button class="nourish cny-pill" id="cnyBtn" aria-label="小島新春">🧧</button>` : ""}<button class="nourish" id="closetCount">👗 ${unlockedCount()}/${ACCESSORIES.length}</button><button class="nourish snd-btn ${soundOn() ? "on" : ""}" id="soundBtn" aria-label="背景聲音">${soundOn() ? "🎵" : "🔇"}</button></div>
   </header>
   <section class="scene ph-${phase} ${back ? "has-mail" : ""} ${away ? "riding" : ""}">
     ${away ? rideScene(trip, mineI, theirI, phase, skies.kind) + skies.chips : skies.html}
@@ -161,9 +167,11 @@ function renderIsland(v) {
       ${avatarSVG(mineI.species, mineI.variant, mineI.outfit, moodOf(state.me.id), { withScene: false, face: tempFace("me") })}
       <span class="tag">${esc(mineI.name)}</span></button>`}
     ${reso && !away ? effectHTML(reso) : ""}
+    ${away ? "" : cnyM("cnyIslandHTML", cnyCtx())}
   </section>
   ${trip ? quizBanner(away) : ""}
   ${back ? `<button class="postcard-banner" id="pcBanner">📮 明信片寄到了！點開看看</button>` : ""}
+  ${cnyM("cnyIslandBanner")}
   ${nyInfo().on ? `<div class="ny-banner"><button id="nyWishBtn">🎯 ${nyInfo().year} 新年願望</button><button id="nyRevBtn">📖 ${nyInfo().year - 1} 年回顧</button></div>` : ""}
   <div class="island-actions">
     <button class="btn" id="statusBtn">${myS ? esc(myS.emoji) + " 換狀態" : "🙂 狀態"}</button>
@@ -175,6 +183,8 @@ function renderIsland(v) {
   $("#statusBtn").onclick = openStatus;
   $("#closetCount").onclick = () => openWardrobe("self");
   $("#houseBtn").onclick = () => { houseMode = true; houseEdit = false; render(); };
+  $("#cnyBtn")?.addEventListener("click", () => openCny());
+  cnyM("bindCnyIsland", v, cnyCtx());
   $("#energyBtn").onclick = openTravel;
   $("#soundBtn").onclick = openSound;
   $("#wx-me").onclick = () => openWeather("me");
@@ -287,6 +297,7 @@ const pcSnap = () => couplePair().map((i) => ({ name: i.name, species: i.species
 const pcSnapping = new Set();
 function pcWho(it) {
   if (Array.isArray(it.pc_snap) && it.pc_snap.length) return it.pc_snap;
+  if (it.cnyWalk) return pcSnap();
   // 舊明信片還沒定格：用現在的樣子補存一次，之後就固定
   const s = pcSnap(); it.pc_snap = s;
   if (!pcSnapping.has(it.id)) { pcSnapping.add(it.id); api.snapPostcard(it.id, s).catch(() => pcSnapping.delete(it.id)); }
@@ -336,7 +347,7 @@ function openTravel() {
     <div class="row"><button class="btn ghost" data-x>晚點再說</button><button class="btn primary" data-go ${ok ? "" : "disabled"}>${ok ? "不等了，先出發" : `還差 ${10 - e} 點`}</button></div>`, (s, close) => {
     const SLOT = { food: { label: "便當", icon: "🍱", items: BAG.food.filter((x) => !x.season || isXmasSeason()) }, gear: { label: "行李", icon: "🎒", items: BAG.gear } };
     let choosing = null, busy = false;
-    const souvenirPick = () => { const pool = ACCESSORIES.filter((i) => !isUnlocked(i.id, state.unlocks) && i.unlock.type !== "default"); return pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null; };
+    const souvenirPick = () => { const pool = ACCESSORIES.filter((i) => !isUnlocked(i.id, state.unlocks) && i.unlock.type !== "default" && i.unlock.type !== "prize"); return pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null; };
     const started = (byMe) => { close(); toast(api.mode === "demo" ? "🧳 便當和行李都準備好了，出發！（示範模式 2 分鐘後回來）" : "🧳 便當和行李都準備好了，兩位島民出發囉！"); if (byMe) api.notify("trip_start").catch(() => {}); refresh(); };
     const draw = () => {
       const box = s.querySelector("#packBox"); if (!box) return;
@@ -523,6 +534,23 @@ setInterval(() => {
 }, 7000);
 
 // ---------- 小屋裝飾 ----------
+// ---------- 2.21 小島新春 ----------
+let cnyMode = false, cnyWant = null;
+async function openCny(want) { await ensureCny(); cnyMode = true; cnyWant = want || null; houseMode = false; tab = "island"; render(); scrollTo(0, 0); }
+function cnyCtx() {
+  const isl = (uid) => { const i = uid && islanderOf(uid); return i && { name: i.name, species: i.species, variant: i.variant, outfit: i.outfit }; };
+  return {
+    api, esc, sheet, toast, avatarInner, sceneSVG, rideSVG, postcardHTML, pcSnap,
+    meId: () => state.me.id, themId: () => state.partner?.id || null,
+    meI: () => isl(state.me.id), themI: () => isl(state.partner?.id),
+    meName: () => islanderOf(state.me.id)?.name || "你", themName: () => (state.partner ? pname() : "另一半"),
+    rerender: () => render(), openCny, closeCny: () => { cnyMode = false; render(); }, openHouse: () => { cnyMode = false; houseMode = true; houseEdit = false; render(); },
+    hasItem: (id) => isUnlocked(id, state.unlocks), houseGot: () => houseCache?.got || [],
+    unlockItems: async (list) => { await api.unlock(list); state = normalize(await api.load()); },
+    addHouseGot: async (id) => { const h = await api.house(); if (!h.got.includes(id)) await api.saveHouse({ got: [...h.got, id] }); houseCache = null; },
+    refreshFq: () => { const f = document.querySelector(".cny-top .fq"); if (f) f.textContent = `福氣 ${CNYM?.cnyState()?.data?.fq?.[state.me.id] || 0}`; },
+  };
+}
 let houseMode = false, houseEdit = false, houseCache = null, houseInfoCache = null, houseRot = null;
 async function loadHouse(force) {
   const [h, info] = await Promise.all([
@@ -543,6 +571,7 @@ async function renderHouse(v) {
   $("#hBack").onclick = () => { houseMode = false; houseEdit = false; render(); };
   $("#hEdit").onclick = () => { houseEdit = !houseEdit; render(); if (houseEdit) toast("點虛線格子放家具，再點一次可以換掉或收起來"); };
   let h, info;
+  if (cnyInfo().on) await ensureCny().then((m) => m.cnyLoad(api)).catch(() => {});
   try { ({ h, info } = await loadHouse()); } catch (e) { $("#houseScene").innerHTML = `<p class="muted small center pad">讀取失敗：${esc(e.message)}</p>`; return; }
   if (!$("#houseScene")) return;
   // 2.17.1：已經布置過的小屋補上暖爐和餐桌（只做一次，空格才放、小圓桌換成餐桌）
@@ -570,13 +599,14 @@ async function renderHouse(v) {
   const friends = Object.keys(counts).filter((c) => counts[c] >= 3);
   const guest = friends.length ? friends[Number(taipeiDateStr().replace(/-/g, "")) % friends.length] : null;
   const { phase, kind } = islandSkies(!!theirI);
-  $("#houseScene").innerHTML = houseSVG({ wall: h.wall, floor: h.floor, layout: h.layout, phase, kind, edit: houseEdit, me: isl(mineI, state.me.id), them: isl(theirI, state.partner?.id), away: !!state.trip, guest, live });
+  $("#houseScene").innerHTML = houseSVG({ wall: h.wall, floor: h.floor, layout: h.layout, phase, kind, edit: houseEdit, me: isl(mineI, state.me.id), them: isl(theirI, state.partner?.id), away: !!state.trip, guest, live, extra: cnyM("cnyHouseExtra") });
   // 整面換風格只在「布置」時出現
-  $("#houseMore").innerHTML = !houseEdit ? `<p class="muted small house-tip">點家具可以看是誰擺的。想換家具、壁紙或地板，按右上角「✏️ 布置」。</p>` : `<div class="card house-style"><b>🎨 整面換風格</b>
+  $("#houseMore").innerHTML = !houseEdit ? `<p class="muted small house-tip">點家具可以看是誰擺的。想換家具、壁紙或地板${cnyInfo().on && cnyInfo().off <= 14 ? "、春聯" : ""}，按右上角「✏️ 布置」。</p>${cnyM("cnyDinnerHTML", cnyCtx())}` : `${cnyM("cnyEditHTML", cnyCtx())}<div class="card house-style"><b>🎨 整面換風格</b>
       <div class="hrow"><span>壁紙</span>${HWALLS.map(([a, b], i) => `<button class="hsw ${h.wall === i ? "on" : ""}" data-w="${i}" style="background:linear-gradient(135deg, ${a} 50%, ${b} 50%)"></button>`).join("")}</div>
       <div class="hrow"><span>地板</span>${HFLOORS.map(([a, b], i) => `<button class="hsw ${h.floor === i ? "on" : ""}" data-f="${i}" style="background:repeating-linear-gradient(60deg, ${a} 0 8px, ${b} 8px 10px)"></button>`).join("")}</div>
       <p class="muted small">點上面虛線格子放家具；這裡換整面的壁紙和地板。改完按「✅ 完成」。</p></div>`;
   $("#houseMore").querySelectorAll("[data-w]").forEach((b) => b.onclick = () => saveHouse({ wall: Number(b.dataset.w) }));
+  cnyM("bindCnyEdit", $("#houseMore"), cnyCtx()); cnyM("bindCnyDinner", $("#houseMore"), cnyCtx());
   $("#houseMore").querySelectorAll("[data-f]").forEach((b) => b.onclick = () => saveHouse({ floor: Number(b.dataset.f) }));
   $("#houseScene").querySelectorAll(".hslot").forEach((el) => el.onclick = (e) => { e.stopPropagation(); houseSlot(el.dataset.k, h, info); });
   // 相框每 4 秒換一張
@@ -1221,11 +1251,12 @@ async function refresh() {
   updateWeather();
   if (driveOn()) flushDrive();
   // 正在日記或生活頁打字時，對方那邊的即時更新不要把畫面洗掉
-  const typing = tab !== "island" && document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
+  const typing = (tab !== "island" || cnyMode) && document.activeElement?.closest?.("#view") && document.activeElement.matches("input, textarea, select");
   houseCache = null; // 另一半改了小屋時重新讀
+  if (cnyInfo().on) await ensureCny().then((m) => m.cnyLoad(api, true)).catch(() => {});
   if (!typing) render();
   if (state.couple) { preloadHug(); handlePokes(); }
-  if (state.couple) { giftCheck(); unlockCheck(); xmasHello(); nyHello(); }
+  if (state.couple) { giftCheck(); unlockCheck(); xmasHello(); nyHello(); if (cnyInfo().on && CNYM) { CNYM.cnyDailyCard(cnyCtx()).catch(() => {}); CNYM.cnyEveWatch(cnyCtx()); } }
   document.dispatchEvent(new Event("ci-refresh"));
 }
 async function boot() {

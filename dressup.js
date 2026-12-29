@@ -244,6 +244,31 @@ Object.assign(BASES, {
   sofa: `<path d="M26 150 V108 Q26 92 44 92 H156 Q174 92 174 108 V150 Z" fill="#D9A196" ${o()}/><path d="M60 100 q4 30 0 48 M140 100 q-4 30 0 48 M100 98 v50" stroke="#C48A7E" stroke-width="2" fill="none"/><rect x="12" y="122" width="30" height="56" rx="12" fill="#D9A196" ${o()}/><rect x="158" y="122" width="30" height="56" rx="12" fill="#D9A196" ${o()}/><path d="M38 150 H162 V176 Q100 184 38 176 Z" fill="#E6B5AA" ${o()}/><path d="M26 182 v8 M174 182 v8" ${o(3)}/>`,
 });
 
+// ---------- 2.21 小島新春限定 ----------
+Object.assign(HATS, {
+  tiger: { poke: false, svg: `${[70, 130].map((x) => `<circle cx="${x}" cy="40" r="11" fill="#F0A24E" ${o()}/><circle cx="${x}" cy="41" r="5.5" fill="#F7C9A8"/>`).join("")}<path d="M56 74 C52 30 148 30 144 74 Q100 84 56 74 Z" fill="#F0A24E" ${o()}/>
+    ${[[66, 60, 8], [76, 46, 10], [124, 46, -10], [134, 60, -8]].map(([x, y, r]) => `<path d="M${x} ${y} l${r} 4" stroke="#5A3A20" stroke-width="3" stroke-linecap="round"/>`).join("")}
+    <path d="M91 48 h18 M91 55 h18 M91 62 h18 M100 48 v14" stroke="#5A3A20" stroke-width="2.6" stroke-linecap="round"/><path d="M58 70 Q100 80 142 70" stroke="#FBF7F0" stroke-width="5" fill="none" stroke-linecap="round"/>` },
+  mandarin: { poke: true, svg: `<path d="M58 70 C54 28 146 28 142 70 Q100 80 58 70 Z" fill="#F3A03C" ${o()}/>${[[76, 54], [92, 44], [110, 46], [126, 56], [100, 62], [84, 64], [118, 64]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.3" fill="#D9802A"/>`).join("")}
+    <path d="M100 32 v-8" stroke="#7A5A3A" stroke-width="3" stroke-linecap="round"/><path d="M100 26 q14 -12 24 -2 q-12 10 -24 2 z" fill="#7E9A63" ${o(1.6)}/><path d="M100 28 q-12 -10 -20 -2 q10 8 20 2 z" fill="#8FAE72" ${o(1.6)}/><ellipse cx="80" cy="44" rx="8" ry="4" fill="#FBD08A" opacity=".7" transform="rotate(-24 80 44)"/>` },
+  plum: { poke: false, svg: `<g transform="translate(132 64)">${[0, 72, 144, 216, 288].map((r) => `<circle cx="0" cy="-6.5" r="5.4" transform="rotate(${r})" fill="#D9484F" ${o(1.3)}/>`).join("")}<circle r="3" fill="#F3D36B"/>${[0, 72, 144, 216, 288].map((r) => `<path d="M0 0 L0 -4" transform="rotate(${r + 36})" stroke="#F3D36B" stroke-width="1"/>`).join("")}</g><g transform="translate(146 80) scale(.6)">${[0, 72, 144, 216, 288].map((r) => `<circle cx="0" cy="-6.5" r="5.4" transform="rotate(${r})" fill="#E98478" ${o(1.6)}/>`).join("")}<circle r="3" fill="#F3D36B"/></g>` },
+});
+OUTFITS.redcape = () => `<path d="M58 114 C48 132 52 158 60 166 Q100 176 140 166 C148 158 152 132 142 114 C126 102 74 102 58 114 Z" fill="#C9302C" ${o()}/>` +
+  `<path d="M70 124 q30 18 60 0 M66 146 q34 14 68 0" stroke="#A92820" stroke-width="2" fill="none" opacity=".6"/>` +
+  [62, 74, 86, 100, 114, 126, 138].map((x, i) => `<circle cx="${x}" cy="${168 - Math.abs(x - 100) * 0.06}" r="7" fill="#FBF7F0" ${o(1.4)}/>`).join("") +
+  `<path d="M64 116 Q100 140 136 116" stroke="${INK}" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M64 116 Q100 140 136 116" stroke="#FBF7F0" stroke-width="11" fill="none" stroke-linecap="round"/>` +
+  `<circle cx="94" cy="134" r="4" fill="#E9C46A" ${o(1.3)}/><circle cx="106" cy="134" r="4" fill="#E9C46A" ${o(1.3)}/><path d="M98 134 h4" stroke="#E9C46A" stroke-width="2"/>`;
+OVER_HEAD.tyscarf = () => `<path d="M60 118 Q100 142 140 118 L142 132 Q100 156 58 132 Z" fill="#D9484F" ${o()}/><path d="M116 140 l4 28 l15 -3 l-3 -30 z" fill="#D9484F" ${o()}/>` +
+  `<path d="M70 126 q30 14 60 0" stroke="#F3D36B" stroke-width="2" fill="none" stroke-dasharray="4 4"/>` +
+  [[121, 176], [128, 178], [135, 175]].map(([x, y]) => `<path d="M${x} ${y - 8} v4" stroke="${INK}" stroke-width="1.2"/><circle cx="${x}" cy="${y}" r="4.6" fill="#FFFDF8" ${o(1.3)}/>`).join("");
+Object.assign(PROPS, {
+  ingotbag: `<path d="M124 126 q10 -16 20 0" stroke="${INK}" stroke-width="3" fill="none"/><path d="M118 128 h32 l4 26 q-20 8 -40 0 z" fill="#C9302C" ${o()}/><path d="M118 128 q16 8 32 0" stroke="#E9C46A" stroke-width="3" fill="none"/>
+    <path d="M128 146 C127 138 141 138 140 146 Z" fill="#F3D36B" ${o(1.3)}/><path d="M122 144 Q134 152 146 144 L143 152 Q134 156 125 152 Z" fill="#E9C46A" ${o(1.3)}/>`,
+  mousecharm: `<path d="M132 112 v8" stroke="#C9302C" stroke-width="2.4"/><circle cx="132" cy="111" r="3" fill="#C9302C"/><rect x="120" y="120" width="26" height="36" rx="5" fill="#E9C46A" ${o()}/>
+    ${[126, 140].map((x) => `<circle cx="${x}" cy="132" r="4.4" fill="#C9C0B6" ${o(1)}/><circle cx="${x - (x < 133 ? 3 : -3)}" cy="128" r="2" fill="#C9C0B6"/>`).join("")}
+    <path d="M133 150 l-5 -5 a3 3 0 0 1 5 -4 a3 3 0 0 1 5 4 z" fill="#D9584C"/><path d="M128 158 l-2 8 M138 158 l2 8" stroke="#C9302C" stroke-width="2"/>`,
+});
+
 // ---------- App 配件 id → 圖層 ----------
 const APP_ART = {
   headwear_glasses: "glasses", hat_star_nightcap: "nightcap", hat_strawberry: "strawberry", hat_chef: "chef", hat_cherry_blossom: "cherry",
@@ -258,6 +283,7 @@ const APP_ART = {
   outfit_raincoat: "raincoat", outfit_knit_sweater: "sweater", outfit_chef_apron: "apron", cape_picnic_plaid: "cape", outfit_yukata: "yukata",
   scarf_maple_leaf: "scarf", outfit_corduroy_vest: "vest", outfit_checkered_coat: "coat", outfit_kotatsu: "kotatsu", outfit_ghost_cape: "ghost",
   outfit_xmas_sweater: "xmas", hat_santa: "santa", scarf_xmas: "xscarf", hat_party: "party", headwear_star_glasses: "starglasses", prop_sparkler: "sparkler",
+  hat_tiger_luck: "tiger", hat_mandarin: "mandarin", clip_plum: "plum", cape_red_velvet: "redcape", scarf_tangyuan: "tyscarf", prop_ingot_bag: "ingotbag", prop_mouse_charm: "mousecharm",
   base_tent: "tent", base_tatami: "tatami", base_leaf_pile: "leaves", base_snow_bunny: "snowbunny", base_love_sofa: "sofa", base_campfire: "campfire",
 };
 export const hasArt = (id) => !!APP_ART[id] || String(id).startsWith("scene_");

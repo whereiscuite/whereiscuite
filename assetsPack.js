@@ -109,6 +109,14 @@ export const ACCESSORIES = [
   { id: "prop_sparkler", name: "仙女棒", slot: "prop", tab: "festive", festival: "countdown", fit: "prop", unlock: F("countdown") },
   { id: "hat_red_packet", name: "新春紅包帽", slot: "headwear", tab: "festive", festival: "newyear", fit: "hat", unlock: F("newyear") },
   { id: "prop_gold_ingot", name: "迷你金元寶", slot: "prop", tab: "festive", festival: "newyear", fit: "prop", unlock: F("newyear") },
+  // 2.21 小島新春限定：刮刮樂、大樂透抽到，或去廟口安太歲收到
+  { id: "hat_tiger_luck", name: "招福虎頭帽", slot: "headwear", tab: "festive", festival: "newyear", fit: "cap", unlock: { type: "prize" } },
+  { id: "hat_mandarin", name: "橘子小帽", slot: "headwear", tab: "festive", festival: "newyear", fit: "cap", unlock: { type: "prize" } },
+  { id: "cape_red_velvet", name: "紅絨小斗篷", slot: "outfit", tab: "festive", festival: "newyear", shape: "cape", colors: ["#C9302C", "#FBF7F0"], unlock: { type: "prize" } },
+  { id: "prop_ingot_bag", name: "元寶小背包", slot: "prop", tab: "festive", festival: "newyear", fit: "prop", unlock: { type: "prize" } },
+  { id: "clip_plum", name: "梅花小髮夾", slot: "headwear", tab: "festive", festival: "newyear", fit: "clip", unlock: { type: "prize" } },
+  { id: "scarf_tangyuan", name: "團圓圍巾", slot: "outfit", tab: "festive", festival: "newyear", shape: "scarf", colors: ["#D9484F", "#FBF7F0"], unlock: { type: "prize" } },
+  { id: "prop_mouse_charm", name: "雙鼠平安符", slot: "prop", tab: "festive", festival: "newyear", fit: "prop", unlock: { type: "prize", how: "taisui" } },
   { id: "headwear_birthday_crown", name: "生日金色小皇冠", slot: "headwear", tab: "festive", festival: "birthday", fit: "crown", unlock: F("birthday") },
   { id: "prop_strawberry_cake", name: "草莓切片蛋糕", slot: "prop", tab: "festive", festival: "birthday", fit: "prop", unlock: F("birthday") },
 
@@ -138,6 +146,7 @@ for (const it of ACCESSORIES) {
   it.hint = u.type === "default" ? "一開始就有"
     : u.type === "qa" ? `兩人一起完成第 ${u.n} 題每日一問就會收到`
     : u.type === "wish" ? `在願望清單完成一次「${WISH_CATEGORIES.find((w) => w.key === u.cat).label}」約會`
+    : u.type === "prize" ? (u.how === "taisui" ? "春節期間到新春廟會安太歲就會收到" : "春節的刮刮樂、大樂透有機會抽到")
     : `${FESTIVALS[u.key].label}期間打開小島就會收到`;
 }
 

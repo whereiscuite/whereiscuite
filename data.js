@@ -176,6 +176,7 @@ function demoApi() {
       for (const s of db.snaps) items.push({ type: "snap", at: s.at, url: s.url, caption: s.caption, mine: s.author === me() });
       items.push(...diaryDays(await this.diaryRange("2000-01-01", "2999-12-31")));
       for (const t of db.trips) if (t.opened_at) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null });
+      for (const [y, c] of Object.entries(db.cny || {})) if (c.data?.walk_pc) items.push({ type: "postcard", id: "cnywalk-" + y, at: c.data.walk_pc.at, dest: "cny", bonus: 0, companion: null, pc_snap: c.data.walk_pc.snap || null, cnyWalk: true });
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
     },
     // ---- 一起戳戳 ----
@@ -248,6 +249,34 @@ function demoApi() {
     async houseInfo() {
       const done = db.trips.filter((t) => t.opened_at);
       return { dests: done.map((t) => t.dest), companions: done.map((t) => t.companion).filter(Boolean), snaps: db.snaps.slice(0, 8).map((s) => s.url).filter(Boolean) };
+    },
+    // ---- 2.21 小島新春 ----
+    async cnyGet(y) {
+      const s = ((db.cny ??= {})[y] ??= { data: {}, packets: [] });
+      const now = Date.now();
+      return { data: s.data, me: me(), them: other(), packets: s.packets.filter((p) => p.from === me() || (p.to === me() && now >= Date.parse(p.reveal_at))).map((p) => ({ ...p, mine: p.from === me() })) };
+    },
+    async cnySet(y, k, v) { const s = ((db.cny ??= {})[y] ??= { data: {}, packets: [] }); if (v == null) delete s.data[k]; else s.data[k] = v; save(); },
+    async cnyClaim(y, k, v = true, fq = 0) {
+      const s = ((db.cny ??= {})[y] ??= { data: {}, packets: [] }); if (k in s.data) return false;
+      s.data[k] = v ?? true; if (fq > 0) { s.data.fq ??= {}; s.data.fq[me()] = (s.data.fq[me()] || 0) + Math.min(fq, 50); } save(); return true;
+    },
+    async cnySpend(y, amt) {
+      const s = ((db.cny ??= {})[y] ??= { data: {}, packets: [] }); s.data.fq ??= {}; const b = s.data.fq[me()] || 0;
+      if (b < amt) throw new Error("福氣不夠了"); s.data.fq[me()] = b - amt; save(); return b - amt;
+    },
+    async cnySendPacket(y, msg, amt, reveal) {
+      const s = ((db.cny ??= {})[y] ??= { data: {}, packets: [] });
+      if (Date.now() >= Date.parse(reveal)) throw new Error("已經過了除夕，紅包包不了囉");
+      const old = s.packets.find((p) => p.from === me());
+      if (old) { s.data.fq[me()] = (s.data.fq?.[me()] || 0) + old.amt; s.packets = s.packets.filter((p) => p !== old); }
+      await this.cnySpend(y, amt);
+      s.packets.push({ id: uid(), from: me(), to: other(), msg: msg.slice(0, 60), amt, reveal_at: reveal, opened_at: null }); save();
+    },
+    async cnyOpenPacket(y, id) {
+      const s = ((db.cny ??= {})[y] ??= { data: {}, packets: [] }); const p = s.packets.find((x) => x.id === id && x.to === me());
+      if (!p) throw new Error("找不到紅包"); if (Date.now() < Date.parse(p.reveal_at)) throw new Error("初一才能拆喔"); if (p.opened_at) return 0;
+      p.opened_at = nowIso(); await this.cnyClaim(y, "pkt_open:" + p.id, true, p.amt); return p.amt;
     },
     // ---- 新年願望（1/1 之前只看得到自己寫的）----
     async nyWishes(year) {
@@ -513,6 +542,9 @@ async function supabaseApi() {
       items.push(...diaryDays(await this.diaryRange(taipeiDateStr(new Date(Date.now() - 120 * 864e5)), taipeiDateStr())));
       const trips = must(await sb.from("trips").select("*").eq("couple_id", cid).not("opened_at", "is", null).order("opened_at", { ascending: false }).limit(60));
       for (const t of trips) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null });
+      // 春節走春寄回來的新春廟會明信片
+      const cnys = must(await sb.from("cny_state").select("year, data").eq("couple_id", cid));
+      for (const c of cnys) if (c.data?.walk_pc) items.push({ type: "postcard", id: "cnywalk-" + c.year, at: c.data.walk_pc.at, dest: "cny", bonus: 0, companion: null, pc_snap: c.data.walk_pc.snap || null, cnyWalk: true });
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
     },
     // ---- 一起戳戳 ----
@@ -559,6 +591,19 @@ async function supabaseApi() {
       ]);
       return { dests: trips.map((t) => t.dest), companions: trips.map((t) => t.companion).filter(Boolean), snaps: (await signPaths(snaps.map((x) => x.path))).filter(Boolean) };
     },
+    // ---- 2.21 小島新春 ----
+    async cnyGet(y) {
+      const [st, pk] = await Promise.all([
+        sb.from("cny_state").select("data").eq("couple_id", cid).eq("year", y).maybeSingle().then(must),
+        sb.from("cny_packets").select("*").eq("couple_id", cid).eq("year", y).then(must),
+      ]);
+      return { data: st?.data || {}, me: myId, them: partnerId, packets: pk.map((p) => ({ id: p.id, from: p.from_user, to: p.to_user, msg: p.msg, amt: p.amt, reveal_at: p.reveal_at, opened_at: p.opened_at, mine: p.from_user === myId })) };
+    },
+    async cnySet(y, k, v) { must(await sb.rpc("cny_set", { p_year: y, p_key: k, p_val: v ?? null })); },
+    async cnyClaim(y, k, v = true, fq = 0) { return must(await sb.rpc("cny_claim", { p_year: y, p_key: k, p_val: v ?? true, p_fq: fq })); },
+    async cnySpend(y, amt) { return must(await sb.rpc("cny_spend", { p_year: y, p_amt: amt })); },
+    async cnySendPacket(y, msg, amt, reveal) { must(await sb.rpc("cny_send_packet", { p_year: y, p_msg: msg, p_amt: amt, p_reveal: reveal })); },
+    async cnyOpenPacket(y, id) { return must(await sb.rpc("cny_open_packet", { p_id: id })); },
     // ---- 新年願望（1/1 之前只看得到自己寫的）----
     async nyWishes(year) {
       const rows = must(await sb.from("ny_wishes").select("*").eq("couple_id", cid).eq("year", year).order("created_at"));
@@ -688,7 +733,7 @@ async function supabaseApi() {
     subscribe(cb) {
       let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "ledger_entries", "ledger_budgets", "ny_wishes", "houses"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "cny_state", "cny_packets", "ledger_entries", "ledger_budgets", "ny_wishes", "houses"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
       ch.subscribe();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });
