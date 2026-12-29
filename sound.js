@@ -10,17 +10,21 @@ export const AMBIENTS = [
   { id: "hearth", emoji: "🛋️", name: "暖爐" },
 ];
 // 音樂：聖誕音樂盒只在 12 月出現
+import { cnyInfo } from "./cny-date.js";
+// 新春音樂盒只在春節活動期間出現（示範版隨時都能試聽）
+const inCny = () => cnyInfo().on || /[?&]demo/.test(location.search);
 const inDecember = () => { const md = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(new Date()).slice(5); return md >= "12-01" && md <= "12-28"; };
 export const musicOptions = () => [
   { id: "off", emoji: "🔇", name: "不要" },
   { id: "box", emoji: "🎼", name: "音樂盒" },
   ...(inDecember() ? [{ id: "xmas", emoji: "🎄", name: "聖誕音樂盒" }] : []),
+  ...(inCny() ? [{ id: "cny", emoji: "🧧", name: "新春音樂盒" }] : []),
 ];
 
 let cfg = { music: "off", amb: "off", vol: 0.6 };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch {}
 if (cfg.music === true) cfg.music = "box"; else if (!cfg.music) cfg.music = "off";
-const musicKind = () => (cfg.music === "xmas" && !inDecember() ? "box" : cfg.music);
+const musicKind = () => (cfg.music === "xmas" && !inDecember() ? "box" : cfg.music === "cny" && !inCny() ? "box" : cfg.music);
 const saveCfg = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} };
 
 let ctx = null, master, musicBus, ambBus, verb, noiseW, noiseP, noiseB;
@@ -239,7 +243,7 @@ function musicBox(out) {
 
 // ---------- 聖誕音樂盒：公版古典聖誕歌（Jingle Bells、Silent Night、We Wish You a Merry Christmas）----------
 // 每個音是 [MIDI 音高, 拍數]，0 代表休止；chords 是每小節的低音
-const N = { C: 72, D: 74, E: 76, F: 77, G: 79, A: 81, B: 83, c: 84, d: 86, e: 88, f: 89 };
+const N = { x: 67, y: 69, z: 71, C: 72, D: 74, E: 76, F: 77, G: 79, A: 81, B: 83, c: 84, d: 86, e: 88, f: 89, g: 91 };
 const CAROLS = [
   { name: "Jingle Bells", bpm: 116, beats: 4, bells: true,
     notes: "E1 E1 E2|E1 E1 E2|E1 G1 C1.5 D.5|E4|F1 F1 F1.5 F.5|F1 E1 E1 E.5 E.5|E1 D1 D1 E1|D2 G2|E1 E1 E2|E1 E1 E2|E1 G1 C1.5 D.5|E4|F1 F1 F1 F1|F1 E1 E1 E.5 E.5|G1 G1 F1 D1|C4",
@@ -251,17 +255,41 @@ const CAROLS = [
     notes: "c1 c.5 d.5 c.5 B.5|A1 A1 A1|d1 d.5 e.5 d.5 c.5|B1 G1 G1|e1 e.5 f.5 e.5 d.5|c1 A1 G.5 G.5|A1 d1 B1|c3",
     chords: [48, 53, 50, 55, 52, 57, 55, 48] },
 ];
+// ---------- 新春音樂盒：公版民謠（新年好、茉莉花）和一首小島自己的新春小曲，配上小鼓和鈸 ----------
+const CNY_SONGS = [
+  { name: "丟丟銅仔", bpm: 96, beats: 2, perc: "train",
+    notes: "G.5 A.5 c.5 d.5|e1 d1|d.5 c.5 A.5 c.5|d2|c.5 A.5 G.5 A.5|G2|A.5 A.5 G.5 A.5|c1 A1|G.5 G.5 E.5 G.5|A1 G1|E.5 D.5 E.5 G.5|A.5 G.5 E.5 D.5|E.5 G.5 A1|G2",
+    chords: [48, 55, 53, 55, 57, 48, 57, 53, 48, 57, 48, 57, 55, 48] },
+  { name: "廟口鬧熱", bpm: 132, beats: 4, perc: "temple",
+    notes: "G.5 A.5 c1 A1 G1|E.5 G.5 A1 G2|c1 d.5 c.5 A1 G1|A4|G.5 A.5 c1 d1 e1|d.5 c.5 A1 c2|A1 G.5 E.5 D1 E1|G4|e1 d1 c1 d1|e.5 d.5 c1 A2|c1 A1 G1 E1|D4|E1 G1 A1 c1|d.5 e.5 d1 c2|A1 G.5 E.5 D1 E1|C4",
+    chords: [48, 57, 53, 57, 48, 53, 57, 48, 48, 57, 53, 55, 48, 55, 55, 48] },
+  { name: "小島新春", bpm: 120, beats: 4, perc: "temple",
+    notes: "G1 A1 c2|A1 G1 E2|G1 E1 D1 C1|D4|E1 G1 A2|c1 A1 G2|E1 D1 E1 G1|C4|c1 c1 A1 G1|A1 c1 d2|e1 d1 c1 A1|G4|A1 G1 E1 D1|E1 G1 A2|G1 E1 D1 E1|C4",
+    chords: [48, 57, 48, 55, 48, 53, 48, 48, 53, 53, 48, 52, 53, 57, 55, 48] },
+];
+// 北管小鑼「鏘」：音高往上滑一點
+function luo(out, t) {
+  const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+  o.type = "triangle"; o.frequency.setValueAtTime(640, t); o.frequency.linearRampToValueAtTime(720, t + 0.15);
+  o2.type = "sine"; o2.frequency.setValueAtTime(640 * 1.51, t); o2.frequency.linearRampToValueAtTime(720 * 1.51, t + 0.15);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.045, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+  o.connect(g); o2.connect(g); g.connect(out); g.connect(verb);
+  o.start(t); o2.start(t); o.stop(t + 0.6); o2.stop(t + 0.6);
+}
 function parseBar(str) { return str.trim().split(/\s+/).map((t) => [N[t[0]] ?? 0, Number(t.slice(1))]); }
-function carols(out) {
+function carols(out, list = CAROLS) {
   let song = 0, t0 = ctx.currentTime + 0.3, queue = [], qi = 0;
   const load = () => {
-    const s = CAROLS[song % CAROLS.length], beat = 60 / s.bpm; queue = []; qi = 0;
+    const s = list[song % list.length], beat = 60 / s.bpm; queue = []; qi = 0;
     let t = 0;
     if (s.pickup) for (const [m, d] of parseBar(s.pickup)) { queue.push({ t, m, d, v: 0.09 }); t += d; }
     s.notes.split("|").forEach((bar, bi) => {
       const root = s.chords[bi];
-      if (root) { queue.push({ t, m: root, d: s.beats, v: 0.075, bass: true }); queue.push({ t: t + (s.beats === 3 ? 1 : 2), m: root + 7, d: s.beats / 2, v: 0.04, bass: true }); }
+      if (root) { queue.push({ t, m: root, d: s.beats, v: 0.075, bass: true }); queue.push({ t: t + (s.beats === 4 ? 2 : 1), m: root + 7, d: s.beats / 2, v: 0.04, bass: true }); }
       if (s.bells) for (let b = 0; b < s.beats; b++) queue.push({ t: t + b, bell: true });
+      if (s.perc === "temple") for (const k of [0, 2]) { queue.push({ t: t + k, drum: true }, { t: t + k + 0.5, drum: true, soft: true }, { t: t + k + 1, luo: true }, { t: t + k + 1, cym: true }); }
+      if (s.perc === "train") queue.push({ t, drum: true }, { t: t + 0.5, wood: true }, { t: t + 1, drum: true, soft: true }, { t: t + 1.5, wood: true });
+      if (s.drum) { queue.push({ t, drum: true }); if (s.beats === 4) queue.push({ t: t + 2, drum: true, soft: true }); queue.push({ t: t + s.beats - 1, cym: true }); }
       for (const [m, d] of parseBar(bar)) { if (m) queue.push({ t, m, d, v: 0.095 }); t += d; }
     });
     queue.sort((a, b) => a.t - b.t);
@@ -278,6 +306,10 @@ function carols(out) {
         const ev = queue[qi], at = t0 + ev.t * cur.beat;
         if (at > h) return;
         if (ev.bell) { for (let k = 0; k < 3; k++) burst(at + k * 0.018, out, { type: "highpass", f: 6500, v: 0.025, len: 0.06, pan: (k - 1) * 0.3 }); }
+        else if (ev.drum) { burst(at, out, { type: "lowpass", f: 160, q: 2, v: ev.soft ? 0.12 : 0.2, len: 0.16 }); burst(at, out, { type: "bandpass", f: 420, q: 1.5, v: 0.03, len: 0.05 }); }
+        else if (ev.luo) luo(out, at);
+        else if (ev.wood) burst(at, out, { type: "bandpass", f: 1700, q: 12, v: 0.11, len: 0.06, pan: -0.15 });
+        else if (ev.cym) burst(at, out, { type: "highpass", f: 5200, q: 0.7, v: 0.03, len: 0.35, pan: 0.2 });
         else bell(out, ev.m, at, ev.v, ev.bass ? Math.min(3, ev.d * cur.beat + 0.8) : Math.min(2.4, ev.d * cur.beat + 1));
         qi++;
       }
@@ -336,6 +368,7 @@ function apply() {
     musicGen?.stop(); musicGen = null; musicNow = mk;
     if (mk === "box") musicGen = startGen(musicBox, musicBus);
     if (mk === "xmas") musicGen = startGen(carols, musicBus);
+    if (mk === "cny") musicGen = startGen((o) => carols(o, CNY_SONGS), musicBus);
   }
   const k = resolveAmb();
   if (k !== ambKind) {
@@ -353,7 +386,7 @@ export function setSound(patch) {
 }
 export function toggleSound() {
   if (soundOn()) paused = true;
-  else { paused = false; if (cfg.music === "off" && cfg.amb === "off") { cfg.music = inDecember() ? "xmas" : "box"; cfg.amb = "auto"; saveCfg(); } }
+  else { paused = false; if (cfg.music === "off" && cfg.amb === "off") { cfg.music = inDecember() ? "xmas" : cnyInfo().on ? "cny" : "box"; cfg.amb = "auto"; saveCfg(); } }
   apply(); onChange();
 }
 // 天氣或日夜變了，「跟著天氣」就換聲音
