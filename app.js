@@ -601,12 +601,13 @@ async function renderHouse(v) {
   const { phase, kind } = islandSkies(!!theirI);
   $("#houseScene").innerHTML = houseSVG({ wall: h.wall, floor: h.floor, layout: h.layout, phase, kind, edit: houseEdit, me: isl(mineI, state.me.id), them: isl(theirI, state.partner?.id), away: !!state.trip, guest, live, extra: cnyM("cnyHouseExtra") });
   // 整面換風格只在「布置」時出現
-  $("#houseMore").innerHTML = !houseEdit ? `<p class="muted small house-tip">點家具可以看是誰擺的。想換家具、壁紙或地板${cnyInfo().on && cnyInfo().off <= 14 ? "、春聯" : ""}，按右上角「✏️ 布置」。</p>${cnyM("cnyDinnerHTML", cnyCtx())}` : `${cnyM("cnyEditHTML", cnyCtx())}<div class="card house-style"><b>🎨 整面換風格</b>
+  $("#houseMore").innerHTML = !houseEdit ? `<p class="muted small house-tip">點家具可以看是誰擺的。想換家具、壁紙或地板${cnyInfo().on && cnyInfo().off <= 14 ? "、春聯" : ""}，按右上角「✏️ 布置」。</p>${cnyM("cnyDinnerHTML", cnyCtx())}<div id="cardGame" class="card cg-wrap"></div>` : `${cnyM("cnyEditHTML", cnyCtx())}<div class="card house-style"><b>🎨 整面換風格</b>
       <div class="hrow"><span>壁紙</span>${HWALLS.map(([a, b], i) => `<button class="hsw ${h.wall === i ? "on" : ""}" data-w="${i}" style="background:linear-gradient(135deg, ${a} 50%, ${b} 50%)"></button>`).join("")}</div>
       <div class="hrow"><span>地板</span>${HFLOORS.map(([a, b], i) => `<button class="hsw ${h.floor === i ? "on" : ""}" data-f="${i}" style="background:repeating-linear-gradient(60deg, ${a} 0 8px, ${b} 8px 10px)"></button>`).join("")}</div>
       <p class="muted small">點上面虛線格子放家具；這裡換整面的壁紙和地板。改完按「✅ 完成」。</p></div>`;
   $("#houseMore").querySelectorAll("[data-w]").forEach((b) => b.onclick = () => saveHouse({ wall: Number(b.dataset.w) }));
   cnyM("bindCnyEdit", $("#houseMore"), cnyCtx()); cnyM("bindCnyDinner", $("#houseMore"), cnyCtx());
+  if ($("#cardGame")) import("./cards.js").then((m) => m.mountCards($("#cardGame"), cnyCtx()));
   $("#houseMore").querySelectorAll("[data-f]").forEach((b) => b.onclick = () => saveHouse({ floor: Number(b.dataset.f) }));
   $("#houseScene").querySelectorAll(".hslot").forEach((el) => el.onclick = (e) => { e.stopPropagation(); houseSlot(el.dataset.k, h, info); });
   // 相框每 4 秒換一張
