@@ -759,3 +759,5 @@ a.btn { text-decoration: none; }
 .lshare { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #8a7a6e; margin: 0 4px 8px; }
 .lshare input { width: 18px; height: 18px; accent-color: #c96f5d; }
 .lsum .lsplit { grid-column: 1 / -1; margin: 6px 0 0; }
+/* 2.28 診斷紀錄 */
+pre.diag { white-space: pre-wrap; word-break: break-all; font-size: 11px; background: #f6efe8; border-radius: 10px; padding: 8px; max-height: 40vh; overflow: auto; }

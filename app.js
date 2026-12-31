@@ -1163,12 +1163,22 @@ function renderUs(v) {
     ${driveOn() ? `<button class="btn ghost" id="dtidy">整理我的舊照片</button><p class="muted small">把你以前上傳的照片補一份到雲端硬碟，並把小島裡的檔案換成小預覽圖、騰出空間。兩個人各自按一次。</p>` : ""}
   </div>
   <div class="card small"><b>小提示</b><p>在 Chrome 選單點「加到主畫面」，就能像 App 一樣從桌面打開。</p>
-    <p class="muted">版本 ${window.APP_VERSION}・${api.mode === "demo" ? "示範模式（資料只存在這支手機）" : "已連線同步"}</p></div>
+    <p class="muted">版本 ${window.APP_VERSION}・${api.mode === "demo" ? "示範模式（資料只存在這支手機）" : "已連線同步"}</p>
+    <button class="btn ghost sm" id="diagBtn">🩺 診斷紀錄</button></div>
   ${api.mode === "demo" ? `<div class="row pad"><button class="btn" id="sw">切換身分</button><button class="btn ghost" id="rs">重設示範資料</button></div>`
     : `<div class="card form acct"><b>🔐 登入帳號</b>
         <p class="small">目前的 Email：<span id="curEmail" class="muted">讀取中…</span></p><p class="small muted" id="pendEmail"></p>
         <div class="row" style="margin:0"><button class="btn" id="chEmail">更換 Email</button><button class="btn" id="chPw">修改密碼</button></div></div>
       <div class="pad"><button class="btn ghost" id="out">登出</button></div>`}`;
+  $("#diagBtn").onclick = () => {
+    let a = []; try { a = JSON.parse(localStorage.getItem("ci_diag") || "[]"); } catch {}
+    const txt = a.length ? a.map((x) => `${x.t.slice(5, 16).replace("T", " ")} v${x.v} [${x.kind}] ${x.tab || ""} ${x.msg}`).join("\n") : "目前沒有紀錄";
+    sheet(`<h3>🩺 診斷紀錄</h3><p class="muted small">App 出錯、閃退重開的時候會記在這支手機。遇到問題時複製給 Claude 看。</p><pre class="diag">${esc(txt)}</pre>
+      <div class="row"><button class="btn ghost" data-clr>清除</button><button class="btn primary" data-cp>複製</button></div>`, (sh, close) => {
+      sh.querySelector("[data-cp]").onclick = async () => { try { await navigator.clipboard.writeText(`雙人小島 v${window.APP_VERSION}\n${navigator.userAgent}\n${txt}`); toast("複製好了"); } catch { toast("複製失敗，可以長按選取文字"); } };
+      sh.querySelector("[data-clr]").onclick = () => { try { localStorage.removeItem("ci_diag"); } catch {} close(); toast("清掉了"); };
+    });
+  };
   $("#saveUs").onclick = () => act(async () => {
     const nm = $("#nm").value.trim(), iname = $("#iname").value.trim(), an = $("#anniv").value;
     if (nm && nm !== state.me.name) await api.setMyName(nm);
@@ -1277,8 +1287,20 @@ function normalize(st) {
   if (api.mode === "demo") for (const it of ACCESSORIES) if (!st.unlocks.some((u) => u.item_id === it.id)) st.unlocks.push({ item_id: it.id, memory_tag: "示範模式試穿", unlocked_at: "" });
   return st;
 }
-async function refresh() {
-  state = normalize(await api.load());
+// 同時只跑一次；跑的時候又有新通知，就等這次結束再補跑一次
+let refreshing = null, refreshAgain = false, lastLoadSig = "";
+async function refresh(opts = {}) {
+  if (refreshing) { refreshAgain = true; return refreshing; }
+  refreshing = (async () => { try { await refreshOnce(opts); } finally { refreshing = null; if (refreshAgain) { refreshAgain = false; setTimeout(() => refresh(), 50); } } })();
+  return refreshing;
+}
+async function refreshOnce(opts) {
+  const fresh = await api.load();
+  // 資料完全沒變（例如自己剛剛的動作回音）就不重畫，避免畫面一直閃、一直重新整理
+  let sig = ""; try { sig = JSON.stringify(fresh); } catch {}
+  if (!opts.force && sig && sig === lastLoadSig && state?.couple) { document.dispatchEvent(new Event("ci-refresh")); return; }
+  lastLoadSig = sig;
+  state = normalize(fresh);
   setDrive(state.settings);
   updateWeather();
   if (driveOn()) flushDrive();
@@ -1297,12 +1319,20 @@ async function boot() {
     document.body.classList.toggle("demo", api.mode === "demo");
     const user = await api.session();
     if (!user) return renderAuth();
-    await refresh();
-    if (!boot.subscribed) { api.subscribe(refresh); boot.subscribed = true; }
+    await refresh({ force: true });
+    if (!boot.subscribed) { api.subscribe(refresh, () => document.dispatchEvent(new Event("ci-cards"))); boot.subscribed = true; }
   } catch (e) {
     app.innerHTML = `<div class="center-page"><h1>連不上小島</h1><p class="muted">${esc(e.message)}</p><button class="btn primary" onclick="location.reload()">再試一次</button></div>`;
   }
 }
+// 診斷紀錄：最近 20 筆錯誤存在這支手機，設定頁可以複製給 Claude 看
+const DIAG = "ci_diag";
+function diagLog(kind, msg) {
+  try { const a = JSON.parse(localStorage.getItem(DIAG) || "[]"); a.unshift({ t: new Date().toISOString(), v: window.APP_VERSION, kind, msg: String(msg).slice(0, 300), tab }); localStorage.setItem(DIAG, JSON.stringify(a.slice(0, 20))); } catch {}
+}
+window.addEventListener("error", (e) => diagLog("error", `${e.message} @${(e.filename || "").split("/").pop()}:${e.lineno}`));
+window.addEventListener("unhandledrejection", (e) => diagLog("promise", e.reason?.message || e.reason));
+try { if (sessionStorage.getItem("ci_alive")) diagLog("reload", "頁面重新載入"); sessionStorage.setItem("ci_alive", "1"); } catch {}
 boot();
 // 有新版時：強制抓最新檔案，新版接手後自動重新整理一次
 if ("serviceWorker" in navigator && location.protocol === "https:") {

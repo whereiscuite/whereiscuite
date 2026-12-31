@@ -783,13 +783,16 @@ async function supabaseApi() {
         owner_id: owner === "both" ? null : owner === "me" ? myId : partnerId }));
     },
     async deleteEvent(id) { must(await sb.from("events").delete().eq("id", id)); },
-    subscribe(cb) {
-      let t; const fire = () => { clearTimeout(t); t = setTimeout(cb, 300); };
+    // 2.28：卡牌只通知卡牌自己更新，不再整頁重讀；切回 App 時離開超過 20 秒才重讀
+    subscribe(cb, cardsCb) {
+      let t, t2, hiddenAt = 0; const fire = () => { clearTimeout(t); t = setTimeout(cb, 600); };
+      const fireCards = () => { clearTimeout(t2); t2 = setTimeout(() => (cardsCb || cb)(), 300); };
       const ch = sb.channel("island");
-      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "cny_state", "cny_packets", "cards_duo", "cards_coop", "ledger_entries", "ledger_budgets", "ny_wishes", "houses"])
+      for (const table of ["statuses", "answers", "islanders", "snaps", "couple_members", "couple_unlocks", "wishes", "diary_entries", "diary_notes", "lists", "list_items", "events", "pokes", "trips", "savings_goals", "savings_entries", "app_settings", "trip_answers", "user_cities", "trip_packs", "cny_state", "cny_packets", "ledger_entries", "ledger_budgets", "ny_wishes", "houses"])
         ch.on("postgres_changes", { event: "*", schema: "public", table }, fire);
+      for (const table of ["cards_duo", "cards_coop"]) ch.on("postgres_changes", { event: "*", schema: "public", table }, fireCards);
       ch.subscribe();
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) fire(); });
+      document.addEventListener("visibilitychange", () => { if (document.hidden) hiddenAt = Date.now(); else if (Date.now() - hiddenAt > 20000) { fire(); fireCards(); } });
     },
   };
 }

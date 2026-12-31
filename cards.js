@@ -150,6 +150,9 @@ function hist(win) {
 }
 
 // ---------- 電腦 ----------
+// 電腦只排一個計時器，重畫畫面也不會讓牠一次出好幾張
+let aiTimer = null;
+function aiLater(a, b) { const fn = typeof a === "function" ? a : aiMove, ms = typeof a === "number" ? a : b; clearTimeout(aiTimer); aiTimer = setTimeout(fn, ms); }
 function aiMove() {
   const g = S.run.g; if (!g || g.over || g.turn !== "ai") return;
   const L = LEVELS[S.run.lv];
@@ -164,7 +167,7 @@ function aiMove() {
   }
   if (L.style === "rainy" && g.aiTurns % 2 === 0) { const c = "pgbo".replace(g.color, "")[Math.floor(Math.random() * 3)]; g.color = c; ev = `🌧️ 下雨了，桌上變成${COLORS[c].name}色`; }
   if (L.style === "final" && g.aiTurns % 3 === 0) { const b = pen(g, "me", 1, (x) => draw(g, x)); if (g.over) { save(); return render(); } g.color = bestColor(g.ai); ev = `${L.em} ${L.joke ? "羊群衝過來了" : "惡夢來襲"}！你抽 1 張${b}，桌上變成${COLORS[g.color].name}色`; }
-  if (ev) { g.log = ev; save(); render(); setTimeout(() => aiPlay(g, L), 1100); return; }
+  if (ev) { g.log = ev; save(); render(); aiLater(() => aiPlay(g, L), 1100); return; }
   aiPlay(g, L);
 }
 function aiPlay(g, L) {
@@ -185,10 +188,10 @@ function aiPlay(g, L) {
   play(g, "ai", pick);
   // 章魚：能出的話再出一次
   if (L.style === "octo" && !g.octo && !g.over && g.turn === "me" && g.ai.some((c) => legal(g, c))) {
-    g.octo = true; g.turn = "ai"; save(); render(); setTimeout(() => aiPlay(g, L), 1000); return;
+    g.octo = true; g.turn = "ai"; save(); render(); aiLater(() => aiPlay(g, L), 1000); return;
   }
   save(); render();
-  if (!g.over && g.turn === "ai") setTimeout(aiMove, 1100);
+  if (!g.over && g.turn === "ai") aiLater(1100);
 }
 
 // ---------- 畫面 ----------
@@ -268,7 +271,7 @@ function onClick(e) {
   }
   if (t.dataset.color && g?.pickColor) {
     g.color = t.dataset.color; g.pickColor = false; g.log += `，換成${COLORS[g.color].name}色`; g.turn = "ai";
-    save(); render(); return setTimeout(aiMove, 900);
+    save(); render(); return aiLater(900);
   }
   if (!g || g.over || g.turn !== "me") return;
   if (t.dataset.i != null) {
@@ -284,7 +287,7 @@ function onClick(e) {
     const order = [first, ...cards.filter((c) => c !== first)];
     sel = [];
     play(g, "me", order); save(); render();
-    if (!g.over && g.turn === "ai") setTimeout(aiMove, 1000);
+    if (!g.over && g.turn === "ai") aiLater(1000);
     return;
   }
   if (t.dataset.a === "draw") {
@@ -292,7 +295,7 @@ function onClick(e) {
     if (!g.over) {
       const nc = g.me[g.me.length - 1];
       if (legal(g, nc)) g.log = `你抽到 ${label(nc)}，可以直接出`;
-      else { g.log = `你抽到 ${label(nc)}，換對方`; g.turn = "ai"; setTimeout(aiMove, 1000); }
+      else { g.log = `你抽到 ${label(nc)}，換對方`; g.turn = "ai"; aiLater(1000); }
     }
     save(); return render();
   }
@@ -761,7 +764,11 @@ const CSS = `
 .cg-help>div{max-height:85vh;overflow:auto;background:#fffaf5;border-radius:16px;padding:16px;font-size:14px;line-height:1.7;max-width:360px}
 `;
 function ensureCSS() { if (typeof document !== "undefined" && !document.getElementById("cg-css")) { const s = document.createElement("style"); s.id = "cg-css"; s.textContent = CSS; document.head.appendChild(s); } }
+// 卡牌資料有變（另一半出牌）：只重讀卡牌，不整頁重畫
+let cardsListen = false;
+function onCardsChange() { if (!el?.isConnected || !CX?.api) return; Promise.all([dFetch(), cFetch()]).then(() => { render(); fillCabinet(); }); }
 export function mountCards(node, ctx) {
+  if (!cardsListen) { document.addEventListener("ci-cards", onCardsChange); cardsListen = true; }
   CX = ctx || null;
   if (!document.getElementById("cg-css")) { const s = document.createElement("style"); s.id = "cg-css"; s.textContent = CSS; document.head.appendChild(s); }
   el = node; sel = [];
@@ -769,5 +776,5 @@ export function mountCards(node, ctx) {
   render();
   if (CX?.api) Promise.all([dFetch(), cFetch()]).then(() => { render(); fillCabinet(); });
   const g = S.run?.g;
-  if (g && !g.over && g.turn === "ai" && S.run.phase === "play") setTimeout(aiMove, 800);
+  if (g && !g.over && g.turn === "ai" && S.run.phase === "play") aiLater(800);
 }
