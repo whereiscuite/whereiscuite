@@ -754,3 +754,8 @@ a.btn { text-decoration: none; }
 .mem-acts .btn { flex: 1; padding: 8px 4px; font-size: 14px; }
 .mem-acts .mem-del { flex: 0 0 48px; }
 .mem-acts .btn:disabled { opacity: .6; }
+
+/* 2.27 個人帳含共同帳本裡自己的份 */
+.lshare { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #8a7a6e; margin: 0 4px 8px; }
+.lshare input { width: 18px; height: 18px; accent-color: #c96f5d; }
+.lsum .lsplit { grid-column: 1 / -1; margin: 6px 0 0; }

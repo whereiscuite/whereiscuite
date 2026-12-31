@@ -19,6 +19,9 @@ const cat = (id) => CAT[id] || CAT.other;
 const money = (n) => (n < 0 ? "−$" : "$") + Math.abs(Math.round(n)).toLocaleString("zh-TW");
 
 let ym = null, view = "shared";
+// 個人帳要不要把「共同帳本裡自己負擔的部分」也算進來（預設要，才知道一個月總共花多少）
+let incShared = (() => { try { return localStorage.getItem("ci_ledger_incshared") !== "0"; } catch { return true; } })();
+const myPartOf = (e) => { const ow = e.owed ?? (e.split === "half" ? e.amount / 2 : e.split === "other" ? e.amount : 0); return e.paidByMe ? e.amount - ow : ow; };
 const monthOf = (d) => d.slice(0, 7);
 function shiftYm(s, n) { const [y, m] = s.split("-").map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return d.toISOString().slice(0, 7); }
 function lastDay(s) { const [y, m] = s.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); }
@@ -68,10 +71,14 @@ export async function drawLedger(box, ctx, again) {
   const fund = goals.find((g) => g.is_trip_fund && !g.done_at);
   const activeGoals = goals.filter((g) => !g.done_at);
   const inView = (e) => (view === "shared" ? e.scope === "shared" : view === "mine" ? e.scope === "personal" && e.mine : e.scope === "personal" && !e.mine);
-  const list = all.filter(inView);
+  // 共同帳本的支出，換算成「我的份」或「另一半的份」，當成個人帳的一筆（旅行基金付的不算，那是存錢罐的錢）
+  const shareRows = view === "shared" || !incShared ? [] : all.filter((e) => e.scope === "shared" && e.kind === "expense" && !e.goal_id)
+    .map((e) => { const mine = myPartOf(e); return { ...e, amount: Math.round(view === "mine" ? mine : e.amount - mine), _share: true }; }).filter((e) => e.amount > 0);
+  const list = [...all.filter(inView), ...shareRows].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
   const month = list.filter((e) => monthOf(e.day) === ym);
   const prev = sums(list.filter((e) => monthOf(e.day) === shiftYm(ym, -1)));
   const s = sums(month);
+  const shareSum = month.filter((e) => e._share).reduce((a, e) => a + e.amount, 0);
   const run = async (fn, msg) => { try { await fn(); if (msg) toast(msg); again(); } catch (e) { toast("出了點問題：" + e.message); } };
   const readOnly = view === "partner";
   const [yy, mm] = ym.split("-");
@@ -118,7 +125,12 @@ export async function drawLedger(box, ctx, again) {
       if (ow > 0) sub = `你 ${money(myPart)}・${esc(pname())} ${money(e.amount - myPart)}` + (sub ? `・${sub}` : "");
     }
     if (e.scope === "personal" && e.mine && e.private) tags.push(`<span class="pill">🔒</span>`);
-    const can = !(e.scope === "personal" && !e.mine);
+    if (e._share) {
+      tags.length = 0; tags.push(`<span class="pill o-both">共同</span>`);
+      sub = `共同帳本 ${money(all.find((x) => x.id === e.id)?.amount || 0)} 裡${view === "mine" ? "你" : esc(pname())}的份` + (e.note ? `・${esc(e.note)}` : "");
+      amt = `<span>−${money(e.amount).slice(1)}</span>`;
+    }
+    const can = !(e.scope === "personal" && !e.mine) && !e._share;
     return `<li class="lrow" ${can ? `data-ed="${e.id}"` : ""}><span class="lic">${icon}</span><span class="lmid"><b>${title}</b>${tags.join("")}<br><span class="muted small">${sub}</span></span>${amt}</li>`;
   };
   const listHTML = days.length ? days.map((d) => `<p class="lday">${Number(d.slice(5, 7))}/${Number(d.slice(8))}</p><ul class="llist">${month.filter((e) => e.day === d).map(line).join("")}</ul>`).join("")
@@ -126,11 +138,13 @@ export async function drawLedger(box, ctx, again) {
 
   box.innerHTML = `<div class="lmonth"><button class="btn sm ghost" id="pm">‹</button><b>${yy} 年 ${Number(mm)} 月</b><button class="btn sm ghost" id="nm" ${ym >= taipeiDateStr().slice(0, 7) ? "disabled" : ""}>›</button></div>
     <div class="seg mseg lview"><button data-v="shared" class="${view === "shared" ? "on" : ""}">共同</button><button data-v="mine" class="${view === "mine" ? "on" : ""}">我的</button><button data-v="partner" class="${view === "partner" ? "on" : ""}">${esc(pname())}的</button></div>
+    ${view !== "shared" ? `<label class="lshare"><input type="checkbox" id="incShared" ${incShared ? "checked" : ""}> 含共同帳本裡${view === "mine" ? "我" : esc(pname())}負擔的部分</label>` : ""}
     <div class="card lsum">
       <div><span class="muted small">收入</span><b class="pos">${money(s.income)}</b></div>
       <div><span class="muted small">支出</span><b>${money(s.expense)}</b></div>
       <div><span class="muted small">存起來</span><b>${money(s.save)}</b></div>
       <div><span class="muted small">結餘</span><b class="${s.balance < 0 ? "neg" : ""}">${money(s.balance)}</b></div>
+      ${shareSum ? `<p class="muted small lsplit">支出＝個人 ${money(s.expense - shareSum)} ＋ 共同裡${view === "mine" ? "我" : esc(pname())}的份 ${money(shareSum)}</p>` : ""}
     </div>
     ${readOnly ? `<p class="muted small pad">這裡是 ${esc(pname())} 願意給你看的個人帳，只能看不能改。</p>` : `<div class="row lact"><button class="btn primary" id="addExp">－ 記支出</button><button class="btn" id="addInc">＋ 記收入</button>${s.balance > 0 && activeGoals.length ? `<button class="btn" id="toJar">🐷 存結餘</button>` : ""}</div>`}
     ${fund && view === "shared" ? (() => { const left = fund.entries.reduce((a, e) => a + e.amount, 0); return `<div class="card lfund"><span>✈️ 旅行預算基金「${esc(fund.title)}」</span><b class="${left < 0 ? "neg" : ""}">剩 ${money(left)}</b></div>`; })() : ""}
@@ -140,6 +154,7 @@ export async function drawLedger(box, ctx, again) {
   box.querySelector("#pm").onclick = () => { ym = shiftYm(ym, -1); again(); };
   box.querySelector("#nm").onclick = () => { ym = shiftYm(ym, 1); again(); };
   box.querySelectorAll(".lview [data-v]").forEach((b) => b.onclick = () => { view = b.dataset.v; again(); });
+  box.querySelector("#incShared")?.addEventListener("change", (ev) => { incShared = ev.target.checked; try { localStorage.setItem("ci_ledger_incshared", incShared ? "1" : "0"); } catch {} again(); });
   box.querySelector("#addExp")?.addEventListener("click", () => openEntry(null, "expense"));
   box.querySelector("#addInc")?.addEventListener("click", () => openEntry(null, "income"));
   box.querySelector("#toJar")?.addEventListener("click", openJar);
