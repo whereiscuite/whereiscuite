@@ -305,32 +305,59 @@ function pcWho(it) {
   return s;
 }
 const pcSaveBtn = `<button class="btn ghost wide pc-save" data-pcsave>💾 存到手機</button>`;
+// 把回憶卡片（明信片或打怪紀念）畫成一張 PNG
+async function memBlob(card) {
+  const pc = card.querySelector(".postcard");
+  const art = (pc ? pc.querySelector(".pc-art") : card.querySelector(".trophy-art")).cloneNode(true);
+  art.setAttribute("xmlns", "http://www.w3.org/2000/svg"); art.setAttribute("width", 900); art.setAttribute("height", 540);
+  const img = new Image();
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(art));
+  await img.decode();
+  const stamp = pc ? pc.querySelector(".pc-stamp")?.textContent || "" : "🏆 打敗本週魔王";
+  const date = pc ? pc.querySelector(".pc-body time")?.textContent || "" : (card.querySelector("time")?.textContent || "").split("・")[0];
+  const texts = pc ? [...pc.querySelectorAll(".pc-body p")].map((p) => p.textContent) : [...card.querySelectorAll(":scope > p")].map((p) => p.textContent);
+  const W = 900, FONT = "'LXGW WenKai TC', serif", m = document.createElement("canvas").getContext("2d");
+  const lines = [];
+  texts.forEach((t, k) => { m.font = `${k ? 30 : 34}px ${FONT}`; let l = ""; for (const ch of t) { if (m.measureText(l + ch).width > W - 72) { lines.push([l, k]); l = ""; } l += ch; } lines.push([l, k]); });
+  const H = 540 + 140 + lines.length * 48 + 30, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d"); g.fillStyle = "#FFFDF9"; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0, W, 540);
+  g.font = `30px ${FONT}`; const sw = g.measureText(stamp).width + 28;
+  g.setLineDash([8, 6]); g.strokeStyle = "#C0705E"; g.lineWidth = 3; g.strokeRect(36, 570, sw, 46); g.setLineDash([]);
+  g.fillStyle = "#C0705E"; g.fillText(stamp, 50, 604);
+  lines.forEach(([l, k], i) => { g.font = `${k ? 30 : 34}px ${FONT}`; g.fillStyle = k ? "#C0705E" : "#5A4A3E"; g.fillText(l, 36, 668 + i * 48); });
+  g.fillStyle = "#9A8A7C"; g.font = "26px sans-serif"; g.fillText(date + "  ・雙人小島", 36, H - 26);
+  const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+  const name = `${pc ? "明信片" : "打怪紀念"}_${date.replace(/\//g, "-").trim()}_${stamp.replace(/[^\p{L}\p{N}]/gu, "")}.png`;
+  return { blob, name };
+}
 async function savePostcard(card) {
   try {
-    const pc = card.querySelector(".postcard"), svg = pc.querySelector(".pc-art").cloneNode(true);
-    svg.setAttribute("xmlns", "http://www.w3.org/2000/svg"); svg.setAttribute("width", 900); svg.setAttribute("height", 540);
-    const img = new Image();
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
-    await img.decode();
-    const stamp = pc.querySelector(".pc-stamp")?.textContent || "", date = pc.querySelector(".pc-body time")?.textContent || "";
-    const texts = [...pc.querySelectorAll(".pc-body p")].map((p) => p.textContent);
-    const W = 900, FONT = "'LXGW WenKai TC', serif", m = document.createElement("canvas").getContext("2d");
-    const lines = [];
-    texts.forEach((t, k) => { m.font = `${k ? 30 : 34}px ${FONT}`; let l = ""; for (const ch of t) { if (m.measureText(l + ch).width > W - 72) { lines.push([l, k]); l = ""; } l += ch; } lines.push([l, k]); });
-    const H = 540 + 140 + lines.length * 48 + 30, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-    const g = cv.getContext("2d"); g.fillStyle = "#FFFDF9"; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0, W, 540);
-    g.font = `30px ${FONT}`; const sw = g.measureText(stamp).width + 28;
-    g.setLineDash([8, 6]); g.strokeStyle = "#C0705E"; g.lineWidth = 3; g.strokeRect(36, 570, sw, 46); g.setLineDash([]);
-    g.fillStyle = "#C0705E"; g.fillText(stamp, 50, 604);
-    lines.forEach(([l, k], i) => { g.font = `${k ? 30 : 34}px ${FONT}`; g.fillStyle = k ? "#C0705E" : "#5A4A3E"; g.fillText(l, 36, 668 + i * 48); });
-    g.fillStyle = "#9A8A7C"; g.font = "26px sans-serif"; g.fillText(date + "  ・雙人小島", 36, H - 26);
-    const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-    a.download = `明信片_${date.replace(/\//g, "-")}_${stamp}.png`;
+    const { blob, name } = await memBlob(card);
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast("已存到手機的「下載」資料夾 📥");
   } catch (e) { toast("存圖失敗：" + e.message); }
 }
+// 備份到 Google 雲端硬碟（跟照片原圖同一個資料夾），兩個人都看得到「已備份」
+async function cloudMemory(card, btn) {
+  const ref = card.dataset.ref, kind = card.dataset.mkind;
+  if (api.mode !== "demo" && !driveOn()) return toast("還沒連接 Google 雲端硬碟，到「我們 → 設定」設定後就能備份 ☁️");
+  btn.disabled = true; btn.textContent = "☁️ 上傳中…";
+  try {
+    const { blob, name } = await memBlob(card);
+    const id = api.mode === "demo" ? "demo-" + Date.now() : await driveUpload(blob, name);
+    await api.markDrive(kind, ref, id);
+    btn.textContent = "☁️ 已備份"; toast("已存到雲端硬碟 ☁️");
+  } catch (e) { btn.disabled = false; btn.textContent = "☁️ 存雲端"; toast("備份失敗：" + e.message); }
+}
+function deletePostcard(card) {
+  sheet(`<h3>刪掉這張明信片？</h3><p class="muted small">會真的刪掉，兩個人的回憶裡都不會再出現。帶回來的紀念品、遇到的旅途夥伴和葉子都不受影響，已經存到手機或雲端的圖也還在。</p>
+    <div class="row"><button class="btn ghost" data-x>留著</button><button class="btn primary" data-ok>刪掉</button></div>`, (s, close) => {
+    s.querySelector("[data-x]").onclick = close;
+    s.querySelector("[data-ok]").onclick = async () => { close(); try { await api.hidePostcard(card.dataset.ref); card.remove(); toast("刪掉了"); } catch (e) { toast("刪除失敗：" + e.message); } };
+  });
+}
+const memActs = (it) => `<div class="mem-acts"><button class="btn ghost" data-memsave>💾 存手機</button><button class="btn ghost" data-memcloud ${it.drive ? "disabled" : ""}>${it.drive ? "☁️ 已備份" : "☁️ 存雲端"}</button>${it.type === "postcard" && !it.cnyWalk ? `<button class="btn ghost mem-del" data-memdel aria-label="刪除">🗑️</button>` : ""}</div>`;
 function openTravel() {
   const trip = state.trip, e = state.energy ?? 0;
   if (trip && Date.parse(trip.returns_at) > Date.now())
@@ -1063,14 +1090,16 @@ async function drawTimeline(box, cached) {
   const items = memKind === "all" ? all : all.filter((it) => it.type === memKind);
   const kname = MEM_KINDS.find(([k]) => k === memKind)?.[1] || "";
   box.className = "timeline";
-  box.innerHTML = `<div class="mem-kinds">${MEM_KINDS.map(([k, l]) => `<button data-kind="${k}" class="${memKind === k ? "on" : ""}">${l}</button>`).join("")}</div>` + (items.length ? items.map((it) => it.type === "trophy" ? trophyMemoryHTML(it, esc, tpDate) : it.type === "diary" ? diaryMemoryHTML(it, ctx) : it.type === "postcard" ? `<article class="card mem"><time>${esc(tpDate(it.at))}・📮 旅行明信片</time>${postcardHTML(it.dest, pcWho(it), tpDate(it.at), esc, it.companion, it.id)}${it.souvenir && ITEM[it.souvenir] ? `<p class="muted small">帶回來的紀念品：${esc(ITEM[it.souvenir].name)}</p>` : ""}${it.bonus ? `<p class="muted small">旅途默契回饋 +${it.bonus} 🍃</p>` : ""}${pcSaveBtn}</article>` : it.type === "qa" ? `
+  box.innerHTML = `<div class="mem-kinds">${MEM_KINDS.map(([k, l]) => `<button data-kind="${k}" class="${memKind === k ? "on" : ""}">${l}</button>`).join("")}</div>` + (items.length ? items.map((it) => it.type === "trophy" ? trophyMemoryHTML(it, esc, tpDate, memActs(it)).replace('<article class="card mem">', `<article class="card mem" data-mkind="trophy" data-ref="${esc(it.id)}">`) : it.type === "diary" ? diaryMemoryHTML(it, ctx) : it.type === "postcard" ? `<article class="card mem" data-mkind="postcard" data-ref="${esc(it.id)}"><time>${esc(tpDate(it.at))}・📮 旅行明信片</time>${postcardHTML(it.dest, pcWho(it), tpDate(it.at), esc, it.companion, it.id)}${it.souvenir && ITEM[it.souvenir] ? `<p class="muted small">帶回來的紀念品：${esc(ITEM[it.souvenir].name)}</p>` : ""}${it.bonus ? `<p class="muted small">旅途默契回饋 +${it.bonus} 🍃</p>` : ""}${memActs(it)}</article>` : it.type === "qa" ? `
     <article class="card mem"><time>${esc(String(it.at).slice(0, 10))}</time><div class="qtext small-q">${esc(it.question)}</div>
       <p><b>你：</b>${esc(it.mine)}</p>${it.theirs ? `<p><b>${pn}：</b>${esc(it.theirs)}</p>` : `<p class="muted">等待揭曉中…</p>`}</article>` : `
     <article class="card mem snap"><time>${esc(tpDate(it.at))}・${it.mine ? "你拍的" : pn + " 拍的"}</time>
       <img class="ph" loading="lazy" src="${esc(it.url)}" data-orig="${esc(it.original || "")}" alt="">${it.caption ? `<p>${esc(it.caption)}</p>` : ""}</article>`).join("")
     : `<div class="card muted">${memKind === "all" ? "還沒有回憶，從今日一問、交換日記或一張隨拍開始吧。" : `還沒有${esc(kname.replace(/^\S+\s/, ""))}的回憶。`}</div>`);
   box.querySelectorAll("[data-kind]").forEach((b) => b.onclick = () => { memKind = b.dataset.kind; drawTimeline(box, all); box.scrollIntoView({ block: "start" }); });
-  box.querySelectorAll("[data-pcsave]").forEach((b) => b.onclick = () => savePostcard(b.closest(".mem")));
+  box.querySelectorAll("[data-pcsave],[data-memsave]").forEach((b) => b.onclick = () => savePostcard(b.closest(".mem")));
+  box.querySelectorAll("[data-memcloud]").forEach((b) => b.onclick = () => cloudMemory(b.closest(".mem"), b));
+  box.querySelectorAll("[data-memdel]").forEach((b) => b.onclick = () => deletePostcard(b.closest(".mem")));
 }
 async function drawWishes(box) {
   const wishes = await api.wishes();

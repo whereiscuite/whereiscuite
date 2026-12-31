@@ -684,7 +684,7 @@ export async function openCabinet(ctx) {
 
 // ---------- 回憶：打倒本週魔王 ----------
 const MON_BG = [["#FCE9D8", "#F6C9A9"], ["#E5F0F6", "#BCD8EE"], ["#EEF3E2", "#C5E1B8"], ["#F7E7F0", "#F2C4D6"]];
-export function trophyMemoryHTML(it, esc, tpDate) {
+export function trophyMemoryHTML(it, esc, tpDate, actions = "") {
   ensureCSS();
   const M = MONSTERS[it.m] || MONSTERS[0], [c1, c2] = MON_BG[it.m] || MON_BG[0], sn = it.snap || [];
   const pal = (i, x) => (i ? `<svg x="${x}" y="78" width="88" height="88" viewBox="0 0 200 200">${avatarInner(i.species, i.variant, i.outfit, null, false)}</svg>` : "");
@@ -701,7 +701,7 @@ export function trophyMemoryHTML(it, esc, tpDate) {
     <rect x="70" y="4" width="160" height="22" rx="11" fill="#C96F5D"/><text x="150" y="20" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold" font-family="sans-serif">打敗本週魔王！</text>
   </svg>`;
   return `<article class="card mem"><time>${esc(tpDate(new Date(it.at).toISOString()))}・🏆 打敗本週魔王</time>${art}
-    <p><b>${M.em} ${esc(M.name)}</b> 被你們一起打倒了！</p>${vals.length ? `<p class="muted small">合力造成 ${vals.reduce((a, b) => a + b, 0)} 點傷害</p>` : ""}</article>`;
+    <p><b>${M.em} ${esc(M.name)}</b> 被你們一起打倒了！</p>${vals.length ? `<p class="muted small">合力造成 ${vals.reduce((a, b) => a + b, 0)} 點傷害</p>` : ""}${actions}</article>`;
 }
 
 const CSS = `

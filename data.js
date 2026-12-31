@@ -102,7 +102,7 @@ function demoApi() {
   // 示範模式多送 20 點旅行能量，方便試玩
   const TRIP_COST = 20; // 2.25：每趟 20；以前的旅行照舊算 10（t.cost）
   const demoEnergy = () => 30 + db.answers.length + db.diary.length + db.notes.filter((n) => n.kind === "note").length + db.snaps.length
-    + 3 * db.wishes.filter((w) => w.done_at).length - db.trips.reduce((a, t) => a + (t.cost ?? 10) - (t.bonus || 0), 0);
+    + 3 * db.wishes.filter((w) => w.done_at).length - db.trips.reduce((a, t) => a + (t.cost ?? 10) - (t.bonus || 0), 0) - (db.leafGone || 0);
   // 各自的城市（示範模式預設：小葵在台北、阿哲在高雄）
   const demoCities = () => { const c = db.cities || { a: "台北", b: "高雄" }; return { me: c[me()] || "台北", partner: c[other()] || "台北" }; };
   // 旅途小挑戰：自己選了那一題，才看得到對方的選擇
@@ -176,8 +176,8 @@ function demoApi() {
       }
       for (const s of db.snaps) items.push({ type: "snap", at: s.at, url: s.url, caption: s.caption, mine: s.author === me() });
       items.push(...diaryDays(await this.diaryRange("2000-01-01", "2999-12-31")));
-      for (const t of db.trips) if (t.opened_at) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null });
-      for (const t of db.cardsCoop?.trophies || []) items.push({ type: "trophy", id: "trophy-" + t.week, at: new Date(t.at).toISOString(), week: t.week, m: t.m, dmg: t.dmg, snap: t.snap });
+      for (const t of db.trips) if (t.opened_at) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null, drive: t.pc_drive || null });
+      for (const t of db.cardsCoop?.trophies || []) items.push({ type: "trophy", id: "trophy-" + t.week, at: new Date(t.at).toISOString(), week: t.week, m: t.m, dmg: t.dmg, snap: t.snap, drive: t.drive || null });
       for (const [y, c] of Object.entries(db.cny || {})) if (c.data?.walk_pc) items.push({ type: "postcard", id: "cnywalk-" + y, at: c.data.walk_pc.at, dest: "cny", bonus: 0, companion: null, pc_snap: c.data.walk_pc.snap || null, cnyWalk: true });
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
     },
@@ -189,7 +189,7 @@ function demoApi() {
       if (!back) setTimeout(() => { if (me() !== who) return; db.pokes.push({ id: uid(), from: other(), at: nowIso() }); save(); demoSubs.forEach((f) => f()); }, 2000);
     },
     // ---- 島民旅行 ----
-    async companions() { return db.trips.filter((t) => t.opened_at && t.companion).map((t) => t.companion); },
+    async companions() { return [...new Set([...(db.compSeen || []), ...db.trips.filter((t) => t.opened_at && t.companion).map((t) => t.companion)])]; },
     async packItem(slot, item, souvenir, challenges = []) {
       if (db.trips.some((t) => !t.opened_at)) throw new Error("島民已經在旅行中了");
       if (demoEnergy() < TRIP_COST) throw new Error("旅行能量還不夠，再一起留下一些紀錄吧");
@@ -259,6 +259,20 @@ function demoApi() {
       if (base >= 0 && (!cur.g || cur.g.n !== base)) throw new Error("牌局已經更新");
       if (winner) cur.wins[winner] = (cur.wins[winner] || 0) + 1;
       cur.g = g || null; cur.last = last || null; save();
+    },
+    // ---- 2.26 明信片刪除、雲端備份標記 ----
+    // 示範版：真的刪掉；花掉的葉子記到 leafGone、夥伴記到 compSeen，所以葉子和圖鑑都不變（正式版是 couples.leaves 直接存剩幾片）
+    async hidePostcard(id) {
+      const i = db.trips.findIndex((x) => x.id === id); if (i < 0) return;
+      const t = db.trips[i];
+      db.leafGone = (db.leafGone || 0) + (t.cost ?? 10) - (t.bonus || 0);
+      if (t.companion) db.compSeen = [...new Set([...(db.compSeen || []), t.companion])];
+      db.trips.splice(i, 1); save();
+    },
+    async markDrive(kind, ref, fileId) {
+      if (kind === "postcard") { const t = db.trips.find((x) => x.id === ref); if (t) t.pc_drive = fileId; }
+      else { const t = (db.cardsCoop?.trophies || []).find((x) => "trophy-" + x.week === ref); if (t) t.drive = fileId; }
+      save();
     },
     async cardsCoopGet() { return structuredClone(db.cardsCoop || { g: null, results: [], trophies: [] }); },
     async cardsCoopPut({ g, results, trophies, base }) {
@@ -558,10 +572,10 @@ async function supabaseApi() {
       }
       items.push(...diaryDays(await this.diaryRange(taipeiDateStr(new Date(Date.now() - 120 * 864e5)), taipeiDateStr())));
       const trips = must(await sb.from("trips").select("*").eq("couple_id", cid).not("opened_at", "is", null).order("opened_at", { ascending: false }).limit(60));
-      for (const t of trips) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null });
+      for (const t of trips) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null, drive: t.pc_drive || null });
       // 合作挑戰打倒本週魔王
       const co = must(await sb.from("cards_coop").select("trophies").eq("couple_id", cid).maybeSingle());
-      for (const t of co?.trophies || []) items.push({ type: "trophy", id: "trophy-" + t.week, at: new Date(t.at).toISOString(), week: t.week, m: t.m, dmg: t.dmg, snap: t.snap });
+      for (const t of co?.trophies || []) items.push({ type: "trophy", id: "trophy-" + t.week, at: new Date(t.at).toISOString(), week: t.week, m: t.m, dmg: t.dmg, snap: t.snap, drive: t.drive || null });
       // 春節走春寄回來的新春廟會明信片
       const cnys = must(await sb.from("cny_state").select("year, data").eq("couple_id", cid));
       for (const c of cnys) if (c.data?.walk_pc) items.push({ type: "postcard", id: "cnywalk-" + c.year, at: c.data.walk_pc.at, dest: "cny", bonus: 0, companion: null, pc_snap: c.data.walk_pc.snap || null, cnyWalk: true });
@@ -578,7 +592,10 @@ async function supabaseApi() {
     async snapPostcard(id, snap) { must(await sb.rpc("snap_postcard", { p_trip: id, p_snap: snap })); },
     async setDriver(who) { must(await sb.rpc("set_driver", { p_driver: who === "me" ? myId : who === "partner" ? partnerId : null })); },
     async departNow(souvenir, challenges = []) { return must(await sb.rpc("depart_now", { p_souvenir: souvenir, p_hours: 6 + Math.random() * 12, p_challenges: challenges })); },
-    async companions() { return must(await sb.from("trips").select("companion").eq("couple_id", cid).not("companion", "is", null)).map((t) => t.companion); },
+    async companions() {
+      const [tr, c] = await Promise.all([sb.from("trips").select("companion").eq("couple_id", cid).not("companion", "is", null), sb.from("couples").select("companions_seen").eq("id", cid).maybeSingle()]);
+      return [...new Set([...(c.data?.companions_seen || []), ...must(tr).map((t) => t.companion)])];
+    },
     async answerTrip(tripId, idx, choice) { must(await sb.from("trip_answers").insert({ trip_id: tripId, couple_id: cid, user_id: myId, idx, choice })); },
     async openTrip(id, dest, bonus = 0, companion = null) { return must(await sb.rpc("open_trip", { p_id: id, p_dest: dest || null, p_bonus: bonus, p_companion: companion })); },
     // ---- 共同存錢 ----
@@ -615,6 +632,11 @@ async function supabaseApi() {
     async cardsDuoGet() {
       const r = must(await sb.from("cards_duo").select("g, wins, last").eq("couple_id", cid).maybeSingle());
       return r ? { g: r.g, wins: r.wins || {}, last: r.last } : { g: null, wins: {}, last: null };
+    },
+    async hidePostcard(id) { must(await sb.rpc("hide_postcard", { p_trip: id })); },
+    async markDrive(kind, ref, fileId) {
+      if (kind === "postcard") must(await sb.rpc("set_postcard_drive", { p_trip: ref, p_file: fileId }));
+      else must(await sb.rpc("set_trophy_drive", { p_week: Number(String(ref).replace("trophy-", "")), p_file: fileId }));
     },
     async cardsCoopGet() {
       const r = must(await sb.from("cards_coop").select("g, results, trophies").eq("couple_id", cid).maybeSingle());

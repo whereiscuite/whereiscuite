@@ -748,3 +748,9 @@ a.btn { text-decoration: none; }
 .cny-top .btn { flex: none; white-space: nowrap; padding: 6px 10px; font-size: 14px; }
 .cny-top b { flex: 1; text-align: center; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cny-body .tags { flex: 1; display: flex; flex-wrap: wrap; gap: 4px 0; }
+
+/* 2.26 回憶卡片：存手機／存雲端／刪除 */
+.mem-acts { display: flex; gap: 6px; margin-top: 8px; }
+.mem-acts .btn { flex: 1; padding: 8px 4px; font-size: 14px; }
+.mem-acts .mem-del { flex: 0 0 48px; }
+.mem-acts .btn:disabled { opacity: .6; }
