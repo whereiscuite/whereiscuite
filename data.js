@@ -176,6 +176,7 @@ function demoApi() {
       for (const s of db.snaps) items.push({ type: "snap", at: s.at, url: s.url, caption: s.caption, mine: s.author === me() });
       items.push(...diaryDays(await this.diaryRange("2000-01-01", "2999-12-31")));
       for (const t of db.trips) if (t.opened_at) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null });
+      for (const t of db.cardsCoop?.trophies || []) items.push({ type: "trophy", id: "trophy-" + t.week, at: new Date(t.at).toISOString(), week: t.week, m: t.m, dmg: t.dmg, snap: t.snap });
       for (const [y, c] of Object.entries(db.cny || {})) if (c.data?.walk_pc) items.push({ type: "postcard", id: "cnywalk-" + y, at: c.data.walk_pc.at, dest: "cny", bonus: 0, companion: null, pc_snap: c.data.walk_pc.snap || null, cnyWalk: true });
       return items.sort((x, y) => (y.at > x.at ? 1 : -1));
     },
@@ -258,9 +259,10 @@ function demoApi() {
       if (winner) cur.wins[winner] = (cur.wins[winner] || 0) + 1;
       cur.g = g || null; cur.last = last || null; save();
     },
-    async cardsCoopGet() { return structuredClone(db.cardsCoop || { g: null, results: [] }); },
-    async cardsCoopPut({ g, results, base }) {
-      const cur = (db.cardsCoop ??= { g: null, results: [] });
+    async cardsCoopGet() { return structuredClone(db.cardsCoop || { g: null, results: [], trophies: [] }); },
+    async cardsCoopPut({ g, results, trophies, base }) {
+      const cur = (db.cardsCoop ??= { g: null, results: [], trophies: [] });
+      cur.trophies = trophies || cur.trophies || [];
       if (base >= 0 && (!cur.g || cur.g.n !== base)) throw new Error("牌局已經更新");
       cur.g = g || null; cur.results = results || []; save();
     },
@@ -556,6 +558,9 @@ async function supabaseApi() {
       items.push(...diaryDays(await this.diaryRange(taipeiDateStr(new Date(Date.now() - 120 * 864e5)), taipeiDateStr())));
       const trips = must(await sb.from("trips").select("*").eq("couple_id", cid).not("opened_at", "is", null).order("opened_at", { ascending: false }).limit(60));
       for (const t of trips) items.push({ type: "postcard", id: t.id, at: t.opened_at, dest: t.dest, souvenir: t.souvenir, bonus: t.bonus || 0, companion: t.companion || null, pc_snap: t.pc_snap || null });
+      // 合作挑戰打倒本週魔王
+      const co = must(await sb.from("cards_coop").select("trophies").eq("couple_id", cid).maybeSingle());
+      for (const t of co?.trophies || []) items.push({ type: "trophy", id: "trophy-" + t.week, at: new Date(t.at).toISOString(), week: t.week, m: t.m, dmg: t.dmg, snap: t.snap });
       // 春節走春寄回來的新春廟會明信片
       const cnys = must(await sb.from("cny_state").select("year, data").eq("couple_id", cid));
       for (const c of cnys) if (c.data?.walk_pc) items.push({ type: "postcard", id: "cnywalk-" + c.year, at: c.data.walk_pc.at, dest: "cny", bonus: 0, companion: null, pc_snap: c.data.walk_pc.snap || null, cnyWalk: true });
@@ -611,10 +616,10 @@ async function supabaseApi() {
       return r ? { g: r.g, wins: r.wins || {}, last: r.last } : { g: null, wins: {}, last: null };
     },
     async cardsCoopGet() {
-      const r = must(await sb.from("cards_coop").select("g, results").eq("couple_id", cid).maybeSingle());
-      return r ? { g: r.g, results: r.results || [] } : { g: null, results: [] };
+      const r = must(await sb.from("cards_coop").select("g, results, trophies").eq("couple_id", cid).maybeSingle());
+      return r ? { g: r.g, results: r.results || [], trophies: r.trophies || [] } : { g: null, results: [], trophies: [] };
     },
-    async cardsCoopPut({ g, results, base }) { must(await sb.rpc("cards_coop_put", { p_g: g ?? null, p_results: results ?? [], p_base: base })); },
+    async cardsCoopPut({ g, results, trophies, base }) { must(await sb.rpc("cards_coop_put", { p_g: g ?? null, p_results: results ?? [], p_trophies: trophies ?? [], p_base: base })); },
     async cardsDuoPut({ g, last, winner, base }) { must(await sb.rpc("cards_duo_put", { p_g: g ?? null, p_last: last ?? null, p_winner: winner ?? null, p_base: base })); },
     // ---- 2.21 小島新春 ----
     async cnyGet(y) {

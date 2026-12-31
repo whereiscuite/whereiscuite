@@ -1,3 +1,5 @@
+import { cnyInfo, LNY, tpDate, addD } from "./cny-date.js";
+import { avatarInner } from "./art.js";
 // 小屋卡牌：單人冒險（只存在這支手機）、雙人對決、合作挑戰。
 const KEY = "ci_cards_v1";
 const COLORS = { p: { name: "粉", em: "🧸", bg: "#f6c9cf" }, g: { name: "綠", em: "🪴", bg: "#c5e1b8" }, b: { name: "藍", em: "🛁", bg: "#bcd8ee" }, o: { name: "橘", em: "🛋️", bg: "#f8d1a4" } };
@@ -20,7 +22,7 @@ const COOPFX = {
 };
 const fxOf = (k) => (mode === "coop" ? { ...FX[k], ...COOPFX[k] } : FX[k]);
 const POOL = ["rain", "snack", "cat", "night", "gift", "sweep", "umbrella", "firework"];
-const LEVELS = [
+const LEVELS0 = [
   { name: "島民小咪", em: "🐱", hand: 6, extra: [], style: "easy", intro: "先來熱身，規則跟接龍一樣！" },
   { name: "慢吞吞烏龜", em: "🐢", hand: 7, extra: [], style: "turtle", intro: "牠手牌很多，但每兩回合才出一次牌。" },
   { name: "塞牌狐狸", em: "🦊", hand: 5, extra: ["cat", "cat"], style: "cat", intro: "牠很愛塞牌給你，小心手牌別超過 7 張。" },
@@ -32,6 +34,15 @@ const LEVELS = [
   { name: "變身狸貓", em: "🦝", hand: 5, extra: ["gift", "gift", "sweep"], style: "tanuki", intro: "很愛跟你交換禮物，你的手牌會一直變。" },
   { name: "失眠夜魔", em: "🌑", hand: 7, extra: ["cat", "night", "snack", "rain"], style: "final", boss: true, intro: "最終 Boss！每 3 回合放出惡夢：你抽 1 張，桌上換成牠最多的顏色。" },
 ];
+// 春節（除夕前到元宵）：第 1 關換小羊咩咩、第 10 關換憤怒的羊群，贏了有冷笑話
+const cnyOn = () => cnyInfo().on || /[?&]demo/.test(location.search);
+const CNY_LV = {
+  0: { name: "小羊咩咩", em: "🐑", intro: "咩～新年快樂！先來熱身，規則跟接龍一樣。", joke: "羊來了，就草莓了 🍓" },
+  9: { name: "憤怒的羊群", em: "🐏", intro: "最終 Boss！羊群生氣了，每 3 回合衝撞一次：你抽 1 張，桌上換成牠們最多的顏色。", joke: "阮狼哪來，就楊桃了啊！🐺⭐" },
+};
+let LEVELS = LEVELS0;
+function refreshLevels() { LEVELS = cnyOn() ? LEVELS0.map((L, i) => (CNY_LV[i] ? { ...L, ...CNY_LV[i] } : L)) : LEVELS0; }
+refreshLevels();
 const MAXH = 7;
 const BASE = () => {
   const d = [];
@@ -152,7 +163,7 @@ function aiMove() {
     if (i >= 0) { const [c] = g.me.splice(i, 1); (g.stash ??= []).push(c); const b = pen(g, "me", 1, (x) => draw(g, x)); ev = `🐿️ 松鼠偷走了你的${FX[c.k].name}，還塞給你一顆橡實（抽 1 張）${b}`; }
   }
   if (L.style === "rainy" && g.aiTurns % 2 === 0) { const c = "pgbo".replace(g.color, "")[Math.floor(Math.random() * 3)]; g.color = c; ev = `🌧️ 下雨了，桌上變成${COLORS[c].name}色`; }
-  if (L.style === "final" && g.aiTurns % 3 === 0) { const b = pen(g, "me", 1, (x) => draw(g, x)); if (g.over) { save(); return render(); } g.color = bestColor(g.ai); ev = `🌑 惡夢來襲！你抽 1 張${b}，桌上變成${COLORS[g.color].name}色`; }
+  if (L.style === "final" && g.aiTurns % 3 === 0) { const b = pen(g, "me", 1, (x) => draw(g, x)); if (g.over) { save(); return render(); } g.color = bestColor(g.ai); ev = `${L.em} ${L.joke ? "羊群衝過來了" : "惡夢來襲"}！你抽 1 張${b}，桌上變成${COLORS[g.color].name}色`; }
   if (ev) { g.log = ev; save(); render(); setTimeout(() => aiPlay(g, L), 1100); return; }
   aiPlay(g, L);
 }
@@ -203,6 +214,7 @@ function tipLine(hand) {
 }
 function render() {
   if (!el || !el.isConnected) return;
+  refreshLevels();
   if (mode === "duo") return renderDuo();
   if (mode === "coop") return renderCoop();
   const r = S.run;
@@ -210,9 +222,9 @@ function render() {
   if (!r) body = `<div class="cg-center"><div class="cg-big">🃏</div><p>小屋接龍・單人冒險</p><p class="muted small">打敗 10 位島民，沿路收集新卡牌。第 5、10 關是 Boss。</p><button class="btn" data-a="new">開始冒險</button></div>`;
   else if (r.phase === "map") body = mapHTML();
   else if (r.phase === "play") body = playHTML();
-  else if (r.phase === "reward") body = `${playHTML(true)}<div class="cg-over"><p><b>🎉 過關！</b>${r.g.over.why}</p><p class="small">選一張新牌加入牌組：</p><div class="cg-offer">${r.offer.map((k, i) => `<div>${cardHTML(mk(k), null, { cls: "pick" }).replace("<button", `<button data-pick="${i}"`)}<small>${FX[k].tip}</small></div>`).join("")}</div></div>`;
+  else if (r.phase === "reward") body = `${playHTML(true)}<div class="cg-over"><p><b>🎉 過關！</b>${r.g.over.why}</p>${LEVELS[r.lv].joke ? `<p class="cg-joke">${LEVELS[r.lv].joke}</p>` : ""}<p class="small">選一張新牌加入牌組：</p><div class="cg-offer">${r.offer.map((k, i) => `<div>${cardHTML(mk(k), null, { cls: "pick" }).replace("<button", `<button data-pick="${i}"`)}<small>${FX[k].tip}</small></div>`).join("")}</div></div>`;
   else if (r.phase === "lose") body = `${playHTML(true)}<div class="cg-over"><p><b>😵 輸了</b>　${r.g.over.why}</p>${r.picks.length ? `<p class="small muted">這輪選到的 ${r.picks.length} 張牌已經收進收藏冊。</p>` : ""}<button class="btn" data-a="new">再挑戰一次</button></div>`;
-  else if (r.phase === "done") body = `<div class="cg-center"><div class="cg-big">🏆</div><p><b>失眠夜魔被你趕走了！</b></p><p class="muted small">十關全破，今晚小屋可以好好睡覺。</p><button class="btn" data-a="new">再玩一輪</button></div>`;
+  else if (r.phase === "done") body = `<div class="cg-center"><div class="cg-big">🏆</div>${LEVELS[9].joke ? `<p><b>憤怒的羊群被你擋下來了！</b></p><p class="cg-joke">${LEVELS[9].joke}</p><p class="muted small">十關全破，新年快樂！</p>` : `<p><b>失眠夜魔被你趕走了！</b></p><p class="muted small">十關全破，今晚小屋可以好好睡覺。</p>`}<button class="btn" data-a="new">再玩一輪</button></div>`;
   el.innerHTML = `<div class="cg-head"><b>🃏 小屋卡牌</b>${tabs()}</div>${body}<div class="cg-foot muted small">戰績 ${S.stats.w} 勝 ${S.stats.l} 敗・收藏 ${new Set(S.coll).size}/${POOL.length} 種・只存在這支手機</div>`;
 }
 function mapHTML() {
@@ -447,15 +459,22 @@ const CMAX = 8, WEEK = 7 * 864e5;
 const weekNo = (t = Date.now()) => Math.floor((t + 8 * 36e5 + 3 * 864e5) / WEEK); // 每週一 00:00（台灣時間）換怪物
 const monOf = (w) => MONSTERS[w % MONSTERS.length];
 let C = null, cBusy = false;
-const CEMPTY = () => ({ g: null, results: [] });
-async function cFetch() { try { C = (await CX.api.cardsCoopGet()) || CEMPTY(); } catch (e) { console.warn(e); C = C || CEMPTY(); } }
+const CEMPTY = () => ({ g: null, results: [], trophies: [] });
+async function cFetch() {
+  try { C = (await CX.api.cardsCoopGet()) || CEMPTY(); } catch (e) { console.warn(e); C = C || CEMPTY(); }
+  C.trophies ||= [];
+  // 補發：這週打倒了但還沒有獎盃紀錄（2.23 打贏的人）
+  const w = (C.results || []).find((r) => r.win && !C.trophies.some((t) => t.week === r.week));
+  if (w && !cBusy) { const c = cLoad(); c.trophies.push({ week: w.week, m: w.week % MONSTERS.length, at: w.at || Date.now(), dmg: w.dmg || C.g?.dmg || {}, snap: CX.pcSnap?.() || null }); await cSave(c, true); }
+}
 function cLoad() { const c = structuredClone(C || CEMPTY()); c.base = C?.g ? C.g.n : -1; return c; }
-async function cSave(c) {
+async function cSave(c, quiet) {
   if (cBusy) return; cBusy = true;
   try {
-    await CX.api.cardsCoopPut({ g: c.g, results: c.results, base: c.base });
-    C = { g: c.g, results: c.results };
-    if (c.g && c.g.turn !== me() && !c.g.over) CX.api.notify?.("coop_turn")?.catch?.(() => {});
+    await CX.api.cardsCoopPut({ g: c.g, results: c.results, trophies: c.trophies || [], base: c.base });
+    C = { g: c.g, results: c.results, trophies: c.trophies || [] };
+    fillCabinet();
+    if (!quiet && c.g && c.g.turn !== me() && !c.g.over) CX.api.notify?.("coop_turn")?.catch?.(() => {});
   } catch (e) { console.warn(e); CX.toast?.("對方剛剛動過，已經幫你更新畫面"); await cFetch(); }
   finally { cBusy = false; render(); }
 }
@@ -526,7 +545,10 @@ function cFinish(c, win, why, who) {
   g.over = { win, why, who: who || g.logU };
   // 只記「這週的怪物打倒了沒」，換週就不留
   const had = (c.results || []).some((r) => r.week === g.week && r.win);
-  c.results = win || had ? [{ week: g.week, win: true }] : [];
+  c.results = win || had ? [{ week: g.week, win: true, at: Date.now(), dmg: g.dmg }] : [];
+  // 獎盃：每週第一次打倒留一筆（展示櫃＋回憶用），最多留 60 筆
+  c.trophies ||= [];
+  if (win && !c.trophies.some((t) => t.week === g.week)) c.trophies = [...c.trophies, { week: g.week, m: g.week % MONSTERS.length, at: Date.now(), dmg: g.dmg, snap: CX.pcSnap?.() || null }].slice(-60);
 }
 function coopBadge() { return C?.g && !C.g.over && C.g.turn === me() ? '<i class="cg-dot"></i>' : ""; }
 function renderCoop() {
@@ -544,7 +566,7 @@ function renderCoop() {
   } else if (g.over) {
     const dm = g.dmg || {};
     body = `<div class="cg-center"><div class="cg-big">${g.over.win ? "🏆" : "😵"}</div><p><b>${g.over.win ? `打倒${M.name}了！` : "挑戰失敗"}</b></p><p class="small">${fmt(g.over.why, g.over.who)}</p>
-      <p class="small">傷害：你 ${dm[u] || 0}・${nm(o)} ${dm[o] || 0}</p>${g.over.win ? `<p class="small">小屋多了一座 ${M.em} 獎盃擺飾</p>` : ""}
+      <p class="small">傷害：你 ${dm[u] || 0}・${nm(o)} ${dm[o] || 0}</p>${g.over.win ? `<p class="small">🏆 ${M.em} 獎盃放進小屋窗台下的展示櫃了，回憶裡也多了一張打怪紀念</p>` : ""}
       <button class="btn" data-a="cnew">${g.over.win ? "再打一次" : "再挑戰一次"}</button></div>`;
   } else {
     const myTurn = g.turn === u && !g.pickColor, hand = g.hands[u];
@@ -595,6 +617,93 @@ const COOP_HELP = `兩人一起打本週的怪物！輪流出牌，規則跟接�
 🎁 送一張牌給對方　🧹 手牌全部換新
 兩人各出一次算一輪，每輪結束怪物會作亂。手牌超過 ${CMAX} 張或回合用完就失敗。`;
 
+// ---------- 展示櫃 ----------
+const SOLO_CLEAR = () => (S.hist || []).some((h) => h.win && h.lv === 10) || S.cleared;
+export function fillCabinet() {
+  const box = document.getElementById("hCabItems"); if (!box) return;
+  const tro = [...new Set((C?.trophies || []).map((t) => t.m))].slice(0, 4);
+  const top = tro.map((m, i) => `<text x="${164 + i * 11}" y="129" font-size="11" text-anchor="middle">🏆</text>`).join("");
+  const low = (SOLO_CLEAR() ? `<text x="164" y="146" font-size="11" text-anchor="middle">🎖️</text>` : "") + (box.dataset.fest ? `<text x="180" y="146" font-size="11" text-anchor="middle">${box.dataset.fest}</text>` : "") + (box.dataset.souv ? `<text x="196" y="146" font-size="11" text-anchor="middle">🎁</text>` : "");
+  box.innerHTML = top + low;
+}
+// 節日小道具：一個節日一個。已經開始過的節日都列出來（沒參加的變灰），再加上下一個快到的節日
+async function festItems(api) {
+  const today = tpDate(), y = Number(today.slice(0, 4)), out = [];
+  let mem = []; try { mem = await api.memories(); } catch {}
+  const fests = [];
+  const demo = /[?&]demo/.test(location.search);
+  for (let yy = demo ? 2025 : 2026; yy <= y + 1; yy++) {
+    const fake = demo && yy === 2025 ? (v) => async () => v : null; // 示範版：假裝有去年的紀錄，看收合效果
+    const season = `${yy} 冬～${yy + 1} 春`;
+    fests.push({ season, start: `${yy}-12-22`, end: `${yy}-12-28`, em: "🧦", name: "聖誕襪", note: `${yy} 聖誕節`, hint: "聖誕節期間回答今日一問", ...(fake && { got: fake(true) }),
+      ...(!fake && { got: async () => mem.some((it) => it.type === "qa" && it.mine && String(it.at).slice(0, 10) >= `${yy}-12-22` && String(it.at).slice(0, 10) <= `${yy}-12-28`) }) });
+    fests.push({ season, start: `${yy}-12-29`, end: `${yy + 1}-01-03`, em: "🎆", name: "新年願望卡", note: `${yy + 1} 跨年`, hint: "跨年期間寫下新年願望",
+      got: fake ? fake(true) : async () => ((await api.nyWishCounts?.(yy + 1))?.mine || 0) > 0 });
+    const lny = fake ? "2026-02-17" : LNY.find((d) => d.startsWith(String(yy + 1)));
+    if (lny) fests.push({ season, start: addD(lny, -4), end: addD(lny, 15), em: "🏮", name: "新春燈籠", note: `${yy + 1} 春節`, hint: "春節期間完成初一走春",
+      got: fake ? fake(false) : async () => { const d = await api.cnyGet(yy + 1); return !!d?.data?.walk_pc; } });
+  }
+  fests.sort((p, q) => (p.start < q.start ? -1 : 1));
+  const next = fests.find((f) => f.start > today);
+  for (const f of fests) {
+    if (f.start > today && f !== next) continue;
+    let got = false; if (f.start <= today) { try { got = await f.got(); } catch {} }
+    out.push({ season: f.season, em: f.em, name: f.name, note: f.note, got, hint: f.start > today ? `${f.note}・快到了` : f.end < today && !got ? `${f.note}・錯過了` : `${f.hint}（進行中）` });
+  }
+  return out;
+}
+// 只攤開最新一季（冬～春），往年的收進「往年回憶」
+function festHTML(fest, tiles) {
+  if (!fest.length) return `<p class="muted small">聖誕、跨年、春節這些節日活動拿到的小東西會收在這裡。</p>`;
+  const seasons = [...new Set(fest.map((x) => x.season))];
+  const cur = seasons[seasons.length - 1], old = seasons.slice(0, -1).reverse();
+  const curHTML = `<p class="cab-season">${cur}</p>${tiles(fest.filter((x) => x.season === cur))}`;
+  if (!old.length) return curHTML;
+  const n = fest.filter((x) => x.season !== cur && x.got).length;
+  return curHTML + `<details class="cab-old"><summary>📜 往年回憶（收集到 ${n} 個）</summary>${old.map((se) => `<p class="cab-season">${se}</p>${tiles(fest.filter((x) => x.season === se))}`).join("")}</details>`;
+}
+export async function openCabinet(ctx) {
+  CX = ctx || CX; ensureCSS();
+  if (!C) await cFetch();
+  const tro = C?.trophies || [];
+  const tiles = (list) => `<div class="cab-grid">${list.map((x) => `<div class="cab-tile ${x.got ? "" : "cab-lock"}"><span>${x.got ? x.em : "？"}</span><b>${x.got ? x.name : x.lockName || x.name}</b><small>${x.got ? x.note || "" : x.hint || "還沒拿到"}</small></div>`).join("")}</div>`;
+  const trophyList = MONSTERS.map((M, i) => { const t = tro.filter((x) => x.m === i); return { em: `🏆${M.em}`, name: M.name, note: t.length ? `打倒 ${t.length} 次・${new Date(t[t.length - 1].at).toLocaleDateString("zh-TW")}` : "", got: t.length > 0, hint: "合作挑戰打倒後拿到" }; });
+  trophyList.push({ em: "🎖️", name: "十關全破獎章", note: "單人冒險（這支手機）", got: !!SOLO_CLEAR(), hint: "單人冒險打完 10 關" });
+  let fest = [], souv = [];
+  try { fest = await festItems(ctx.api); } catch {}
+  try { souv = (await ctx.souvenirs?.()) || []; } catch {}
+  const souvList = souv.length ? souv.map((x) => ({ em: "🎁", name: x.name, note: `${x.dest}帶回來`, got: true })) : [{ em: "🎁", name: "旅行紀念品", got: false, hint: "島民旅行回來會帶" }];
+  ctx.sheet(`<h3>🗄️ 小屋展示櫃</h3>
+    <p class="cab-h">🏆 獎盃</p>${tiles(trophyList)}
+    <p class="cab-h">🎊 節日小道具</p>${festHTML(fest, tiles)}
+    <p class="cab-h">🧳 旅行紀念品</p>${tiles(souvList)}
+    <button class="btn wide" data-x>關上櫃子</button>`, (s, close) => s.querySelector("[data-x]").onclick = close);
+  const box = document.getElementById("hCabItems");
+  if (box) { const fg = fest.filter((x) => x.got).pop(); if (fg) box.dataset.fest = fg.em; if (souv.length) box.dataset.souv = 1; fillCabinet(); }
+}
+
+// ---------- 回憶：打倒本週魔王 ----------
+const MON_BG = [["#FCE9D8", "#F6C9A9"], ["#E5F0F6", "#BCD8EE"], ["#EEF3E2", "#C5E1B8"], ["#F7E7F0", "#F2C4D6"]];
+export function trophyMemoryHTML(it, esc, tpDate) {
+  ensureCSS();
+  const M = MONSTERS[it.m] || MONSTERS[0], [c1, c2] = MON_BG[it.m] || MON_BG[0], sn = it.snap || [];
+  const pal = (i, x) => (i ? `<svg x="${x}" y="78" width="88" height="88" viewBox="0 0 200 200">${avatarInner(i.species, i.variant, i.outfit, null, false)}</svg>` : "");
+  const dm = it.dmg || {}, vals = Object.values(dm);
+  const art = `<svg class="trophy-art" viewBox="0 0 300 180" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="tg${esc(String(it.week))}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
+    <rect width="300" height="180" rx="14" fill="url(#tg${esc(String(it.week))})"/>
+    ${[[30, 30], [270, 40], [60, 150], [250, 150], [150, 20]].map(([x, y]) => `<text x="${x}" y="${y}" font-size="12" text-anchor="middle">✨</text>`).join("")}
+    <g transform="translate(150 70) rotate(-14)"><text font-size="54" text-anchor="middle" y="18">${M.em}</text></g>
+    <text x="182" y="46" font-size="18">💫</text>
+    <ellipse cx="150" cy="168" rx="120" ry="10" fill="#0001"/>
+    ${pal(sn[0], 40)}${pal(sn[1], 172)}
+    <text x="150" y="150" font-size="34" text-anchor="middle">🏆</text>
+    <rect x="70" y="4" width="160" height="22" rx="11" fill="#C96F5D"/><text x="150" y="20" font-size="12" fill="#fff" text-anchor="middle" font-weight="bold" font-family="sans-serif">打敗本週魔王！</text>
+  </svg>`;
+  return `<article class="card mem"><time>${esc(tpDate(new Date(it.at).toISOString()))}・🏆 打敗本週魔王</time>${art}
+    <p><b>${M.em} ${esc(M.name)}</b> 被你們一起打倒了！</p>${vals.length ? `<p class="muted small">合力造成 ${vals.reduce((a, b) => a + b, 0)} 點傷害</p>` : ""}</article>`;
+}
+
 const CSS = `
 .cg-wrap{margin-top:10px;padding:12px;position:relative}
 .cg-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:4px}
@@ -637,6 +746,13 @@ const CSS = `
 .cg-colors{display:flex;gap:4px;align-items:center;font-size:13px;margin:4px 0}.cg-colors button{border:0;border-radius:10px;padding:6px 8px}
 .cg-over{position:absolute;inset:40px 8px 30px;background:#fffaf5f2;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:10px;box-shadow:0 4px 16px #0002}
 .cg-offer{display:flex;gap:10px;justify-content:center}.cg-offer>div{display:flex;flex-direction:column;align-items:center;width:84px;gap:4px}.cg-offer small{font-size:10px}
+.cg-joke{font-size:15px;font-weight:bold;color:#c0392b;background:#fff1e6;border-radius:12px;padding:6px 12px;margin:4px 0}
+.cab-season{font-size:12px;color:#9a8678;margin:4px 0}.cab-old{margin-top:8px;background:#f8f1ea;border-radius:12px;padding:6px 8px}.cab-old summary{font-size:13px;cursor:pointer;padding:4px 0}
+.cab-h{font-weight:bold;margin:12px 0 6px}.cab-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cab-tile{background:#fff8ef;border:1.5px solid #f0dcc8;border-radius:12px;padding:6px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:1px}
+.cab-tile span{font-size:22px}.cab-tile b{font-size:12px}.cab-tile small{font-size:10px;color:#9a8678;line-height:1.2}
+.cab-tile.cab-lock{opacity:.5;background:#f4efea;border-style:dashed}
+.trophy-art{width:100%;display:block;border-radius:14px;margin:6px 0}
 .cg-foot{margin-top:8px;text-align:center}
 .cg-help{position:fixed;inset:0;background:#0005;z-index:99;display:flex;align-items:center;justify-content:center;padding:20px}
 .cg-mini{display:inline-flex;width:20px;height:27px;border-radius:4px;align-items:center;justify-content:center;font-size:12px;font-weight:bold;margin:1px;border:1px solid #fff;vertical-align:middle}
@@ -644,13 +760,14 @@ const CSS = `
 .cg-help hr{border:0;border-top:1px dashed #d8c3b5;margin:10px 0}
 .cg-help>div{max-height:85vh;overflow:auto;background:#fffaf5;border-radius:16px;padding:16px;font-size:14px;line-height:1.7;max-width:360px}
 `;
+function ensureCSS() { if (typeof document !== "undefined" && !document.getElementById("cg-css")) { const s = document.createElement("style"); s.id = "cg-css"; s.textContent = CSS; document.head.appendChild(s); } }
 export function mountCards(node, ctx) {
   CX = ctx || null;
   if (!document.getElementById("cg-css")) { const s = document.createElement("style"); s.id = "cg-css"; s.textContent = CSS; document.head.appendChild(s); }
   el = node; sel = [];
   el.onclick = onClick;
   render();
-  if (CX?.api) Promise.all([dFetch(), cFetch()]).then(render);
+  if (CX?.api) Promise.all([dFetch(), cFetch()]).then(() => { render(); fillCabinet(); });
   const g = S.run?.g;
   if (g && !g.over && g.turn === "ai" && S.run.phase === "play") setTimeout(aiMove, 800);
 }

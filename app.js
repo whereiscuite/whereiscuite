@@ -14,6 +14,7 @@ import { houseSVG, ITEMS as HITEMS, SLOTS as HSLOTS, WALLS as HWALLS, FLOORS as 
 import { FACES } from "./dressup.js";
 import { taipeiDateStr } from "./questions.js";
 import { renderDiary, renderLife, diaryMemoryHTML, drawCalendar, DIARY_MOODS, setDiaryTab } from "./pages2.js";
+import { trophyMemoryHTML } from "./cards.js";
 import { DESTS, DEST, postcardHTML, CHALLENGES, pickChallenges, resolveTrip, isXmasSeason } from "./travel.js";
 import { BAG, BAG_ITEM, COMPANIONS, COMPANION, companionArt, meetCompanion } from "./companions.js";
 import { CITIES, WX, getWeather, cachedWeather, phaseOf, wxIcon } from "./weather.js";
@@ -599,7 +600,7 @@ async function renderHouse(v) {
   const friends = Object.keys(counts).filter((c) => counts[c] >= 3);
   const guest = friends.length ? friends[Number(taipeiDateStr().replace(/-/g, "")) % friends.length] : null;
   const { phase, kind } = islandSkies(!!theirI);
-  $("#houseScene").innerHTML = houseSVG({ wall: h.wall, floor: h.floor, layout: h.layout, phase, kind, edit: houseEdit, me: isl(mineI, state.me.id), them: isl(theirI, state.partner?.id), away: !!state.trip, guest, live, extra: cnyM("cnyHouseExtra") });
+  $("#houseScene").innerHTML = houseSVG({ wall: h.wall, floor: h.floor, layout: h.layout, phase, kind, edit: houseEdit, me: isl(mineI, state.me.id), them: isl(theirI, state.partner?.id), away: !!state.trip, guest, live, extra: cnyM("cnyHouseExtra"), cabinet: true });
   // 整面換風格只在「布置」時出現
   $("#houseMore").innerHTML = !houseEdit ? `<p class="muted small house-tip">點家具可以看是誰擺的。想換家具、壁紙或地板${cnyInfo().on && cnyInfo().off <= 14 ? "、春聯" : ""}，按右上角「✏️ 布置」。</p>${cnyM("cnyDinnerHTML", cnyCtx())}<div id="cardGame" class="card cg-wrap"></div>` : `${cnyM("cnyEditHTML", cnyCtx())}<div class="card house-style"><b>🎨 整面換風格</b>
       <div class="hrow"><span>壁紙</span>${HWALLS.map(([a, b], i) => `<button class="hsw ${h.wall === i ? "on" : ""}" data-w="${i}" style="background:linear-gradient(135deg, ${a} 50%, ${b} 50%)"></button>`).join("")}</div>
@@ -607,7 +608,8 @@ async function renderHouse(v) {
       <p class="muted small">點上面虛線格子放家具；這裡換整面的壁紙和地板。改完按「✅ 完成」。</p></div>`;
   $("#houseMore").querySelectorAll("[data-w]").forEach((b) => b.onclick = () => saveHouse({ wall: Number(b.dataset.w) }));
   cnyM("bindCnyEdit", $("#houseMore"), cnyCtx()); cnyM("bindCnyDinner", $("#houseMore"), cnyCtx());
-  if ($("#cardGame")) import("./cards.js").then((m) => m.mountCards($("#cardGame"), cnyCtx()));
+  const cardCtx = () => ({ ...cnyCtx(), souvenirs: async () => (await api.memories()).filter((it) => it.type === "postcard" && it.souvenir && ITEM[it.souvenir]).map((it) => ({ name: ITEM[it.souvenir].name, dest: DEST[it.dest]?.name || "旅行", at: it.at })) });
+  import("./cards.js").then((m) => { if ($("#cardGame")) m.mountCards($("#cardGame"), cardCtx()); m.fillCabinet?.(cardCtx()); const c = $("#hCab"); if (c) c.onclick = (e) => { e.stopPropagation(); m.openCabinet(cardCtx()); }; });
   $("#houseMore").querySelectorAll("[data-f]").forEach((b) => b.onclick = () => saveHouse({ floor: Number(b.dataset.f) }));
   $("#houseScene").querySelectorAll(".hslot").forEach((el) => el.onclick = (e) => { e.stopPropagation(); houseSlot(el.dataset.k, h, info); });
   // 相框每 4 秒換一張
@@ -1054,14 +1056,14 @@ async function renderMemories(v) {
   catch (e) { box.textContent = "讀取失敗：" + e.message; }
 }
 // 回憶分類：全部／隨拍／每日一問／交換日記／明信片
-const MEM_KINDS = [["all", "全部"], ["snap", "📷 隨拍"], ["qa", "💬 每日一問"], ["diary", "📖 日記"], ["postcard", "📮 明信片"]];
+const MEM_KINDS = [["all", "全部"], ["snap", "📷 隨拍"], ["qa", "💬 每日一問"], ["diary", "📖 日記"], ["postcard", "📮 明信片"], ["trophy", "🏆 打怪"]];
 let memKind = "all";
 async function drawTimeline(box, cached) {
   const all = cached || await api.memories(), pn = esc(pname());
   const items = memKind === "all" ? all : all.filter((it) => it.type === memKind);
   const kname = MEM_KINDS.find(([k]) => k === memKind)?.[1] || "";
   box.className = "timeline";
-  box.innerHTML = `<div class="mem-kinds">${MEM_KINDS.map(([k, l]) => `<button data-kind="${k}" class="${memKind === k ? "on" : ""}">${l}</button>`).join("")}</div>` + (items.length ? items.map((it) => it.type === "diary" ? diaryMemoryHTML(it, ctx) : it.type === "postcard" ? `<article class="card mem"><time>${esc(tpDate(it.at))}・📮 旅行明信片</time>${postcardHTML(it.dest, pcWho(it), tpDate(it.at), esc, it.companion, it.id)}${it.souvenir && ITEM[it.souvenir] ? `<p class="muted small">帶回來的紀念品：${esc(ITEM[it.souvenir].name)}</p>` : ""}${it.bonus ? `<p class="muted small">旅途默契回饋 +${it.bonus} 🍃</p>` : ""}${pcSaveBtn}</article>` : it.type === "qa" ? `
+  box.innerHTML = `<div class="mem-kinds">${MEM_KINDS.map(([k, l]) => `<button data-kind="${k}" class="${memKind === k ? "on" : ""}">${l}</button>`).join("")}</div>` + (items.length ? items.map((it) => it.type === "trophy" ? trophyMemoryHTML(it, esc, tpDate) : it.type === "diary" ? diaryMemoryHTML(it, ctx) : it.type === "postcard" ? `<article class="card mem"><time>${esc(tpDate(it.at))}・📮 旅行明信片</time>${postcardHTML(it.dest, pcWho(it), tpDate(it.at), esc, it.companion, it.id)}${it.souvenir && ITEM[it.souvenir] ? `<p class="muted small">帶回來的紀念品：${esc(ITEM[it.souvenir].name)}</p>` : ""}${it.bonus ? `<p class="muted small">旅途默契回饋 +${it.bonus} 🍃</p>` : ""}${pcSaveBtn}</article>` : it.type === "qa" ? `
     <article class="card mem"><time>${esc(String(it.at).slice(0, 10))}</time><div class="qtext small-q">${esc(it.question)}</div>
       <p><b>你：</b>${esc(it.mine)}</p>${it.theirs ? `<p><b>${pn}：</b>${esc(it.theirs)}</p>` : `<p class="muted">等待揭曉中…</p>`}</article>` : `
     <article class="card mem snap"><time>${esc(tpDate(it.at))}・${it.mine ? "你拍的" : pn + " 拍的"}</time>

@@ -90,6 +90,15 @@ function windowSVG(t, kind = "clear") {
     <path d="M138 24 Q150 70 140 112 M222 24 Q210 70 220 112" stroke="#E98478" stroke-width="8" fill="none" opacity=".8"/><path d="M134 22 H226" stroke="#8B6A50" stroke-width="3" stroke-linecap="round"/>`;
 }
 
+// 窗台下的展示櫃：裡面的小獎盃由 cards.js 填進 #hCabItems
+function cabinetSVG() {
+  return `<g id="hCab" class="hcab" style="cursor:pointer">
+    <rect x="150" y="111" width="60" height="40" rx="4" fill="#C79A72" stroke="${INK}" stroke-width="2"/>
+    <rect x="154" y="114" width="52" height="33" rx="2" fill="#EAF4F6" opacity=".85" stroke="${INK}" stroke-width="1.2"/>
+    <path d="M154 130.5 H206" stroke="#C79A72" stroke-width="2"/><path d="M158 116 l6 12 M190 116 l5 10" stroke="#FFFFFF" stroke-width="1.4" opacity=".8"/>
+    <g id="hCabItems"></g>
+    <circle cx="203" cy="131" r="1.3" fill="${INK}"/></g>`;
+}
 export const DEFAULT_LAYOUT = { w1: { id: "frame" }, w3: { id: "cal" }, w4: { id: "cork" }, f1: { id: "sofa" }, f2: { id: "heater" }, f3: { id: "dining" }, f4: { id: "plant" }, rug: { id: "rug" } };
 // 這件家具拿到了沒：基本款一開始就有；旅行、夥伴、節日的看條件，拿到過的記在 got 裡
 export function isGot(id, got, info) {
@@ -107,7 +116,7 @@ function islander(isl, x, cls, y = 200, hop = true) {
   return `<g class="${cls}"><g transform="translate(${x} ${y}) scale(${K})"><g class="${hop ? "hop" : ""}">${inner}</g></g></g>`;
 }
 // opts: { wall, floor, layout, phase, edit, me, them, away, guest, live }
-export function houseSVG({ wall = 0, floor = 0, layout = {}, phase = "day", kind = "clear", edit = false, me, them, away = false, guest = null, live = {}, extra = "" }) {
+export function houseSVG({ wall = 0, floor = 0, layout = {}, phase = "day", kind = "clear", edit = false, me, them, away = false, guest = null, live = {}, extra = "", cabinet = false }) {
   const t = phase === "night" ? "night" : phase === "dusk" || phase === "dawn" ? "dusk" : "day";
   const P = layout, sofaSlot = Object.keys(P).find((k) => P[k]?.id === "sofa");
   const item = (k) => { const s = SLOTS[k], p = P[k]; if (!p || !ITEMS[p.id]) return ""; return `<svg x="${s.x}" y="${s.y}" width="${s.s}" height="${s.s}" viewBox="0 0 100 100" overflow="visible" class="hslot" data-k="${k}">${ITEMS[p.id].svg(live)}</svg>`; };
@@ -121,11 +130,11 @@ export function houseSVG({ wall = 0, floor = 0, layout = {}, phase = "day", kind
   }
   const guestSVG = guest ? `<g transform="translate(316 246) scale(.42)">${companionArt(guest)}</g>` : "";
   const lit = Object.values(P).some((x) => ["lamp", "shell", "heater", "tree"].includes(x?.id));
-  const dark = t === "night" ? `<rect width="360" height="300" fill="#2A2440" opacity="${lit ? ".1" : ".22"}"/>` : "";
+  const dark = t === "night" ? `<rect width="360" height="300" fill="#2A2440" opacity="${lit ? ".1" : ".22"}" pointer-events="none"/>` : "";
   const awayNote = away ? `<g><rect x="96" y="246" width="168" height="26" rx="13" fill="#FFFDF9" opacity=".92" stroke="#E7DCCF"/><text x="180" y="263" text-anchor="middle" font-size="11" fill="#7A6656" font-family="sans-serif">島民出門旅行了，留了一盞燈等他們回來</text></g>` : "";
   return `<svg class="house-svg" viewBox="0 0 360 300" preserveAspectRatio="xMidYMid slice">
-      ${wallpaper(wall)}${floorSVG(floor)}${windowSVG(t, kind)}${extra}
-      <rect y="214" width="360" height="10" fill="#FFFDF7" opacity=".6"/>
+      ${wallpaper(wall)}${floorSVG(floor)}${windowSVG(t, kind)}${extra}${cabinet && !edit ? cabinetSVG() : ""}
+      <rect y="214" width="360" height="10" fill="#FFFDF7" opacity=".6" pointer-events="none"/>
       ${item("rug")}${["w1", "w2", "w3", "w4", "f1", "f2", "f3", "f4"].map(item).join("")}
       ${people}${guestSVG}${dark}${awayNote}
       ${["rug", "w1", "w2", "w3", "w4", "f1", "f2", "f3", "f4"].map(hint).join("")}
