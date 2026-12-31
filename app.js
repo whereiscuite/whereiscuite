@@ -338,14 +338,14 @@ function openTravel() {
       ${(trip.bag || []).length ? `<p>這趟帶了：${trip.bag.map((b) => BAG_ITEM[b] ? esc(`${BAG.food.includes(BAG_ITEM[b]) ? "便當" : "行李"} ${BAG_ITEM[b].emoji} ${BAG_ITEM[b].name}`) : "").join("、")}<br><span class="muted small">說不定會遇到喜歡這些東西的夥伴</span></p>` : ""}
       <p class="muted">${etaText(trip.returns_at)}</p><button class="btn wide" data-x>好</button>`, (s, close) => s.querySelector("[data-x]").onclick = close);
   if (trip) return openPostcard(trip);
-  const ok = e >= 10;
+  const cost = state.tripCost ?? 20, ok = e >= cost;
   sheet(`<h3>🍃 旅行能量 ${e}</h3>
-    <div class="energy-bar"><i style="width:${Math.min(100, e * 10)}%"></i></div>
-    <p>存到 10 點，兩位島民就能一起出門旅行，大約半天後寄回一張明信片，還會帶一件紀念品放進衣櫃。</p>
+    <div class="energy-bar"><i style="width:${Math.min(100, (e / cost) * 100)}%"></i></div>
+    <p>存到 ${cost} 點，兩位島民就能一起出門旅行，大約半天後寄回一張明信片，還會帶一件紀念品放進衣櫃。</p>
     <p class="muted small">一起回答今日一問、寫交換日記、在日記留言、隨拍、完成願望，都會累積能量。</p>
     ${ok ? `<div class="bag" id="packBox"></div>` : ""}
     <button class="btn ghost wide pal-book" id="palBook">🐾 旅途夥伴圖鑑</button>
-    <div class="row"><button class="btn ghost" data-x>晚點再說</button><button class="btn primary" data-go ${ok ? "" : "disabled"}>${ok ? "不等了，先出發" : `還差 ${10 - e} 點`}</button></div>`, (s, close) => {
+    <div class="row"><button class="btn ghost" data-x>晚點再說</button><button class="btn primary" data-go ${ok ? "" : "disabled"}>${ok ? "不等了，先出發" : `還差 ${cost - e} 點`}</button></div>`, (s, close) => {
     const SLOT = { food: { label: "便當", icon: "🍱", items: BAG.food.filter((x) => !x.season || isXmasSeason()) }, gear: { label: "行李", icon: "🎒", items: BAG.gear } };
     let choosing = null, busy = false;
     const souvenirPick = () => { const pool = ACCESSORIES.filter((i) => !isUnlocked(i.id, state.unlocks) && i.unlock.type !== "default" && i.unlock.type !== "prize"); return pool.length ? pool[Math.floor(Math.random() * pool.length)].id : null; };

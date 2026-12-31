@@ -100,8 +100,9 @@ function demoApi() {
   const todayDq = () => { const d = taipeiDateStr(); if (!db.dqs[d]) { db.dqs[d] = { id: uid(), date: d }; save(); } return db.dqs[d]; };
   const qText = (date) => questionTextFor(date);
   // 示範模式多送 20 點旅行能量，方便試玩
-  const demoEnergy = () => 20 + db.answers.length + db.diary.length + db.notes.filter((n) => n.kind === "note").length + db.snaps.length
-    + 3 * db.wishes.filter((w) => w.done_at).length - db.trips.reduce((a, t) => a + 10 - (t.bonus || 0), 0);
+  const TRIP_COST = 20; // 2.25：每趟 20；以前的旅行照舊算 10（t.cost）
+  const demoEnergy = () => 30 + db.answers.length + db.diary.length + db.notes.filter((n) => n.kind === "note").length + db.snaps.length
+    + 3 * db.wishes.filter((w) => w.done_at).length - db.trips.reduce((a, t) => a + (t.cost ?? 10) - (t.bonus || 0), 0);
   // 各自的城市（示範模式預設：小葵在台北、阿哲在高雄）
   const demoCities = () => { const c = db.cities || { a: "台北", b: "高雄" }; return { me: c[me()] || "台北", partner: c[other()] || "台北" }; };
   // 旅途小挑戰：自己選了那一題，才看得到對方的選擇
@@ -129,7 +130,7 @@ function demoApi() {
         islanders: Object.values(db.islanders), statuses: db.statuses,
         unlocks: db.unlocks, qaPairs: pairs(),
         pokes: db.pokes.filter((p) => Date.now() - Date.parse(p.at) < 180e3).map((p) => ({ id: p.id, mine: p.from === me(), at: p.at })),
-        trip: db.trips.find((t) => !t.opened_at) || null, pack: demoPack(), energy: demoEnergy(), settings: null, tripAnswers: demoTripAnswers(), cities: demoCities(),
+        trip: db.trips.find((t) => !t.opened_at) || null, pack: demoPack(), energy: demoEnergy(), tripCost: TRIP_COST, settings: null, tripAnswers: demoTripAnswers(), cities: demoCities(),
         today: { id: dq.id, text: qText(dq.date), answered_count: ans.length, i_answered: !!mine, mine: mine?.body ?? null, theirs: mine && theirs ? theirs.body : null },
       };
     },
@@ -191,7 +192,7 @@ function demoApi() {
     async companions() { return db.trips.filter((t) => t.opened_at && t.companion).map((t) => t.companion); },
     async packItem(slot, item, souvenir, challenges = []) {
       if (db.trips.some((t) => !t.opened_at)) throw new Error("島民已經在旅行中了");
-      if (demoEnergy() < 10) throw new Error("旅行能量還不夠，再一起留下一些紀錄吧");
+      if (demoEnergy() < TRIP_COST) throw new Error("旅行能量還不夠，再一起留下一些紀錄吧");
       const p = (db.pack ??= { food: null, food_by: null, gear: null, gear_by: null });
       const other_ = slot === "food" ? "gear" : "food";
       if (p[slot + "_by"] && p[slot + "_by"] !== me()) throw new Error(slot === "food" ? "便當已經由另一半準備了" : "行李已經由另一半準備了");
@@ -204,7 +205,7 @@ function demoApi() {
         const q = db.pack; if (!q || q[other_] || me() !== who || db.trips.some((t) => !t.opened_at)) return;
         const pool = other_ === "food" ? ["onigiri", "cookie", "strawberry", "fish", "honey", "carrot"] : ["scope", "rod", "kite", "lantern", "radio", "scarf"];
         q[other_] = pool[Math.floor(Math.random() * pool.length)]; q[other_ + "_by"] = other();
-        if (q.food && q.gear) { const bag = [q.food, q.gear], drv = q.driver || null; db.pack = null; db.trips.push({ id: uid(), dest: "?", souvenir, challenges, bag, companion: null, bonus: 0, started_by: other(), started_at: nowIso(), returns_at: new Date(Date.now() + 120e3).toISOString(), opened_at: null }); demoAssignDriver(drv); }
+        if (q.food && q.gear) { const bag = [q.food, q.gear], drv = q.driver || null; db.pack = null; db.trips.push({ id: uid(), dest: "?", souvenir, challenges, bag, companion: null, bonus: 0, cost: TRIP_COST, started_by: other(), started_at: nowIso(), returns_at: new Date(Date.now() + 120e3).toISOString(), opened_at: null }); demoAssignDriver(drv); }
         save(); demoSubs.forEach((f) => f());
       }, 3000);
       return { started: false };
@@ -220,8 +221,8 @@ function demoApi() {
     },
     async startTrip(dest, souvenir, challenges = [], bag = []) {
       if (db.trips.some((t) => !t.opened_at)) throw new Error("島民已經在旅行中了");
-      if (demoEnergy() < 10) throw new Error("旅行能量還不夠，再一起留下一些紀錄吧");
-      db.trips.push({ id: uid(), dest, souvenir, challenges, bag: bag.slice(0, 2), companion: null, bonus: 0, started_by: me(), started_at: nowIso(), returns_at: new Date(Date.now() + 120e3).toISOString(), opened_at: null }); // 示範模式 2 分鐘就回來
+      if (demoEnergy() < TRIP_COST) throw new Error("旅行能量還不夠，再一起留下一些紀錄吧");
+      db.trips.push({ id: uid(), dest, souvenir, challenges, bag: bag.slice(0, 2), companion: null, bonus: 0, cost: TRIP_COST, started_by: me(), started_at: nowIso(), returns_at: new Date(Date.now() + 120e3).toISOString(), opened_at: null }); // 示範模式 2 分鐘就回來
       save();
     },
     async answerTrip(tripId, idx, choice) {
@@ -505,7 +506,7 @@ async function supabaseApi() {
         me: { id: myId, name: name(myId) }, partner: partnerId ? { id: partnerId, name: name(partnerId) } : null,
         couple, islanders, statuses: Object.fromEntries(statusRows.map((s) => [s.user_id, s])),
         unlocks, qaPairs, today: today && { ...today, mine, theirs },
-        pokes: pokes.map((p) => ({ id: p.id, mine: p.from_id === myId, at: p.created_at })), trip: trips[0] || null, pack, energy: energy?.energy ?? 0, settings,
+        pokes: pokes.map((p) => ({ id: p.id, mine: p.from_id === myId, at: p.created_at })), trip: trips[0] || null, pack, energy: energy?.energy ?? 0, tripCost: energy?.cost ?? 20, settings,
         cities: await sb.from("user_cities").select("user_id, city").eq("couple_id", cid).then((r) => {
           const rows = r.data || [], def = settings?.weather_city || "台北";
           return { me: rows.find((x) => x.user_id === myId)?.city || def, partner: rows.find((x) => x.user_id !== myId)?.city || def };
